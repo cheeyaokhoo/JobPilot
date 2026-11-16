@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="JobPilot/JobPilot.csproj" />
+  <Project Path="backend/JobPilot.API/JobPilot.API.csproj" />
+  <Project Path="backend/JobPilot.Application/JobPilot.Application.csproj" />
+  <Project Path="backend/JobPilot.Domain/JobPilot.Domain.csproj" />
+  <Project Path="backend/JobPilot.Infrastructure/JobPilot.Infrastructure.csproj" />
+</Solution>
