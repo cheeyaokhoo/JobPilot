@@ -1,8 +1,16 @@
 using JobPilot.Infrastructure;
+using JobPilot.Infrastructure.Identity;
+using JobPilot.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
+using System.Data;
+using System.Security.Cryptography;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,7 +23,7 @@ builder.Services.AddOpenApi(options =>
         {
             Title = "JobPilot API",
             Version = "v1",
-            Description = "JSON API for JobPilot. Cookie authentication and anti-forgery conventions are prepared for future protected endpoints."
+            Description = "JSON API for JobPilot. Identity endpoints use the HTTP-only application cookie; state-changing API requests require the X-XSRF-TOKEN header."
         };
         document.Components ??= new OpenApiComponents();
         document.Components.SecuritySchemes = new Dictionary<string, IOpenApiSecurityScheme>
@@ -25,9 +33,35 @@ builder.Services.AddOpenApi(options =>
                 Type = SecuritySchemeType.ApiKey,
                 In = ParameterLocation.Cookie,
                 Name = "JobPilot.Auth",
-                Description = "HTTP-only ASP.NET Core Identity application cookie. Protected endpoints will declare this requirement when implemented."
+                Description = "HTTP-only ASP.NET Core Identity application cookie (JobPilot.Auth). Obtain the CSRF request token from GET /api/v1/security/csrf-token."
             }
         };
+        return Task.CompletedTask;
+    });
+    options.AddOperationTransformer((operation, context, _) =>
+    {
+        var path = context.Description.RelativePath;
+        var method = context.Description.HttpMethod;
+        if (path?.TrimStart('/').StartsWith("api/", StringComparison.OrdinalIgnoreCase) == true && method is not null && method is not ("GET" or "HEAD" or "OPTIONS" or "TRACE"))
+        {
+            operation.Parameters ??= [];
+            operation.Parameters.Add(new OpenApiParameter
+            {
+                Name = "X-XSRF-TOKEN",
+                In = ParameterLocation.Header,
+                Required = true,
+                Description = "Request token from GET /api/v1/security/csrf-token.",
+                Schema = new OpenApiSchema { Type = JsonSchemaType.String }
+            });
+        }
+        if (context.Description.ActionDescriptor.EndpointMetadata.OfType<IAuthorizeData>().Any())
+        {
+            operation.Security ??= [];
+            operation.Security.Add(new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference("CookieAuth", context.Document)] = []
+            });
+        }
         return Task.CompletedTask;
     });
 });
@@ -42,12 +76,81 @@ builder.Services.AddAntiforgery(options =>
         : CookieSecurePolicy.Always;
 });
 builder.Services.AddAuthorization();
+builder.Services.AddSingleton(new SemaphoreSlim(1, 1));
 builder.Services.AddJobPilotInfrastructure(builder.Configuration, builder.Environment.IsDevelopment());
+builder.Services.Configure<IdentityOptions>(options => options.User.RequireUniqueEmail = true);
+builder.Services.AddOptions<InvitationOptions>().BindConfiguration("Invitations").Validate(options => options.DefaultExpiryDays is > 0 and <= 30, "Invitation expiry must be 1 to 30 days.").ValidateOnStart();
+builder.Services.AddOptions<InvitationCapacityOptions>().BindConfiguration("InvitationCapacity").Validate(options => options.MaximumUsers is > 0 and <= 10, "MaximumUsers must be between 1 and 10.").ValidateOnStart();
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? (builder.Environment.IsDevelopment() ? ["http://localhost:5173"] : []);
+if (allowedOrigins.Any(origin => !Uri.TryCreate(origin, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || origin.Contains('*')))
+    throw new InvalidOperationException("Cors:AllowedOrigins must contain explicit HTTP or HTTPS origins; wildcards are not allowed.");
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
+{
+    if (allowedOrigins.Length > 0)
+        policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+}));
 
 var app = builder.Build();
 
+if (args.Contains("--bootstrap-admin", StringComparer.Ordinal))
+{
+    var emailArg = args.SkipWhile(arg => arg != "--email").Skip(1).FirstOrDefault();
+    var secret = app.Configuration["Bootstrap:Secret"];
+    if (string.IsNullOrWhiteSpace(secret) || string.IsNullOrWhiteSpace(emailArg))
+    {
+        Console.Error.WriteLine("Bootstrap requires Bootstrap:Secret configuration and --email. Password will be requested securely.");
+        return;
+    }
+
+    Console.Write("Admin password: ");
+    var password = ReadSecret();
+    await using var scope = app.Services.CreateAsyncScope();
+    var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+    await RoleProvisioner.EnsureRolesAsync(roleManager);
+    var db = scope.ServiceProvider.GetRequiredService<JobPilotDbContext>();
+    var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+    var adminsExist = await (from user in db.Users
+        join userRole in db.UserRoles on user.Id equals userRole.UserId
+        join role in db.Roles on userRole.RoleId equals role.Id
+        where role.Name == "Admin"
+        select user.Id).AnyAsync();
+    if (adminsExist)
+    {
+        Console.Error.WriteLine("Bootstrap refused: an Admin already exists.");
+        return;
+    }
+
+    await using var transaction = await db.Database.BeginTransactionAsync();
+    var admin = new ApplicationUser { UserName = emailArg, Email = emailArg, EmailConfirmed = true };
+    var create = await users.CreateAsync(admin, password);
+    if (!create.Succeeded)
+    {
+        await transaction.RollbackAsync();
+        Console.Error.WriteLine("Bootstrap failed: account validation was not satisfied.");
+        return;
+    }
+    var assign = await users.AddToRoleAsync(admin, "Admin");
+    if (!assign.Succeeded)
+    {
+        await transaction.RollbackAsync();
+        await users.DeleteAsync(admin);
+        Console.Error.WriteLine("Bootstrap failed while assigning the Admin role.");
+        return;
+    }
+    await transaction.CommitAsync();
+    Console.WriteLine("Initial Admin created.");
+    return;
+}
+
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    await RoleProvisioner.EnsureRolesAsync(scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>());
+}
+
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.Use(async (context, next) =>
@@ -92,6 +195,245 @@ security.MapGet("/csrf-token", (HttpContext context, IAntiforgery antiforgery) =
     .WithDescription("Stores an anti-forgery cookie and returns the request token. Send the token in X-XSRF-TOKEN for state-changing API requests.")
     .Produces(StatusCodes.Status200OK);
 
+var auth = app.MapGroup("/api/v1/auth").WithTags("Authentication");
+auth.MapPost("/register", async (RegisterRequest request, JobPilotDbContext db, UserManager<ApplicationUser> users, SemaphoreSlim sqliteRedemptionGate, IOptions<InvitationCapacityOptions> capacity, HttpContext context) =>
+        await RegisterAsync(request, db, users, sqliteRedemptionGate, capacity, context.RequestAborted))
+    .WithName("RegisterWithInvitation").WithSummary("Register with an invitation")
+    .WithDescription("Creates a User account and consumes a valid invitation exactly once. Requires the X-XSRF-TOKEN header.")
+    .Produces(StatusCodes.Status201Created).ProducesValidationProblem().Produces(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status500InternalServerError);
+
+auth.MapPost("/login", async (LoginRequest request, SignInManager<ApplicationUser> signIn, UserManager<ApplicationUser> users) =>
+    {
+        if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password))
+            return Results.Problem(statusCode: 401, title: "Invalid email or password.");
+        var user = await users.FindByEmailAsync(request.Email.Trim());
+        if (user is null) return Results.Problem(statusCode: 401, title: "Invalid email or password.");
+        var result = await signIn.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+        if (!result.Succeeded) return Results.Problem(statusCode: 401, title: "Invalid email or password.");
+        await signIn.SignInAsync(user, isPersistent: false);
+        return Results.NoContent();
+    })
+    .WithName("Login").WithSummary("Sign in with email and password")
+    .WithDescription("Sets the HTTP-only Identity cookie. Requires the X-XSRF-TOKEN header.")
+    .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status401Unauthorized);
+
+auth.MapPost("/logout", async (SignInManager<ApplicationUser> signIn) =>
+    {
+        await signIn.SignOutAsync();
+        return Results.NoContent();
+    })
+    .RequireAuthorization().WithName("Logout").WithSummary("Sign out the current user")
+    .WithDescription("Invalidates the Identity cookie. Requires authentication and the X-XSRF-TOKEN header.")
+    .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status401Unauthorized);
+
+auth.MapGet("/me", async (System.Security.Claims.ClaimsPrincipal principal, UserManager<ApplicationUser> users) =>
+    {
+        var user = await users.GetUserAsync(principal);
+        if (user is null) return Results.Unauthorized();
+        return Results.Ok(new { id = user.Id, email = user.Email, roles = await users.GetRolesAsync(user) });
+    })
+    .RequireAuthorization().WithName("GetCurrentUser").WithSummary("Get the authenticated user's identity and roles")
+    .Produces(StatusCodes.Status200OK).Produces(StatusCodes.Status401Unauthorized);
+
+var invitations = app.MapGroup("/api/v1/invitations").WithTags("Invitations").RequireAuthorization(policy => policy.RequireRole("Admin"));
+invitations.MapGet("", async (int? page, int? pageSize, JobPilotDbContext db) =>
+{
+    var currentPage = Math.Max(1, page ?? 1);
+    var currentPageSize = Math.Clamp(pageSize ?? 25, 1, 100);
+    var skip = (int)Math.Min((long)(currentPage - 1) * currentPageSize, int.MaxValue);
+    var now = DateTimeOffset.UtcNow;
+    var totalCount = await db.Invitations.CountAsync();
+    var rows = await (from invitation in db.Invitations
+                      join redeemer in db.Users on invitation.RedeemedByUserId equals redeemer.Id into redeemers
+                      from redeemer in redeemers.DefaultIfEmpty()
+                      orderby invitation.CreatedAt descending, invitation.Id descending
+                      select new InvitationProjection(invitation.Id, invitation.CreatedByUserId, invitation.CreatedAt,
+                          invitation.ExpiresAt, invitation.RedeemedAt, invitation.RedeemedByUserId,
+                          redeemer == null ? null : redeemer.Email, invitation.IsRevoked, invitation.RevokedAt))
+        .Skip(skip).Take(currentPageSize).ToListAsync();
+    return Results.Ok(new InvitationPage(rows.Select(row => ToInvitationDetails(row, now)).ToArray(), currentPage, currentPageSize, totalCount));
+})
+    .WithName("ListInvitations").WithSummary("List invitations without secret codes")
+    .WithDescription("Admin only. Returns paginated invitation metadata and lifecycle status; plaintext codes and verifiers are never returned.")
+    .Produces<InvitationPage>(StatusCodes.Status200OK).Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status403Forbidden);
+invitations.MapGet("/{id:long}", async (long id, JobPilotDbContext db) =>
+{
+    var now = DateTimeOffset.UtcNow;
+    var row = await (from invitation in db.Invitations
+                     join redeemer in db.Users on invitation.RedeemedByUserId equals redeemer.Id into redeemers
+                     from redeemer in redeemers.DefaultIfEmpty()
+                     where invitation.Id == id
+                     select new InvitationProjection(invitation.Id, invitation.CreatedByUserId, invitation.CreatedAt,
+                         invitation.ExpiresAt, invitation.RedeemedAt, invitation.RedeemedByUserId,
+                         redeemer == null ? null : redeemer.Email, invitation.IsRevoked, invitation.RevokedAt))
+        .SingleOrDefaultAsync();
+    return row is null ? Results.NotFound() : Results.Ok(ToInvitationDetails(row, now));
+})
+    .WithName("GetInvitation").WithSummary("Get invitation metadata without secret codes")
+    .WithDescription("Admin only. Returns derived status and relevant timestamps/user information; codes and verifiers are never returned.")
+    .Produces<InvitationDetails>(StatusCodes.Status200OK).Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
+invitations.MapGet("/capacity", async (JobPilotDbContext db, IOptions<InvitationCapacityOptions> capacity) => Results.Ok(await GetInvitationCapacityAsync(db, capacity.Value.MaximumUsers, DateTimeOffset.UtcNow)))
+    .WithName("GetInvitationCapacity").WithSummary("Get user capacity and active invitation reservations")
+    .WithDescription("Admin only. Reserved invitations are unused, unrevoked, and unexpired.")
+    .Produces<InvitationCapacity>(StatusCodes.Status200OK).Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status403Forbidden);
+invitations.MapPost("", async (InviteRequest? request, HttpContext context, JobPilotDbContext db, IOptions<InvitationOptions> options, IOptions<InvitationCapacityOptions> capacity, SemaphoreSlim capacityGate) =>
+        await CreateInvitationAsync(request, context, db, options.Value, capacity.Value, capacityGate))
+    .WithName("CreateInvitation").WithSummary("Issue a single-use invitation")
+    .WithDescription("Admin only. The plaintext code is returned once. Requires authentication, Admin role, and X-XSRF-TOKEN.")
+    .Produces(StatusCodes.Status201Created).ProducesValidationProblem().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status409Conflict);
+
+invitations.MapDelete("/{id:long}", async (long id, JobPilotDbContext db) =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        // Atomic state and expiry predicates prevent revocation from racing redemption.
+        // A single translated UPDATE keeps provider value conversions (SQLite stores timestamps as UTC ticks).
+        var updated = await db.Invitations
+            .Where(item => item.Id == id && !item.IsRevoked && item.RedeemedAt == null && item.ExpiresAt > now)
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.IsRevoked, true).SetProperty(item => item.RevokedAt, now));
+        return updated == 1 ? Results.NoContent() : Results.NotFound();
+    })
+    .WithName("RevokeInvitation").WithSummary("Revoke an unused invitation")
+    .WithDescription("Admin only. Requires authentication, Admin role, and X-XSRF-TOKEN.")
+    .Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
+
+static async Task<IResult> CreateInvitationAsync(InviteRequest? request, HttpContext context, JobPilotDbContext db, InvitationOptions options, InvitationCapacityOptions capacity, SemaphoreSlim capacityGate)
+{
+    var days = request?.ExpiryDays ?? options.DefaultExpiryDays;
+    if (days is < 1 or > 30) return Results.ValidationProblem(new Dictionary<string, string[]> { ["expiryDays"] = ["Expiry must be between 1 and 30 days."] });
+    var issuerId = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    if (issuerId is null) return Results.Unauthorized();
+    var sqliteLock = db.Database.IsSqlite();
+    if (sqliteLock) await capacityGate.WaitAsync(context.RequestAborted);
+    try
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, context.RequestAborted);
+        var summary = await GetInvitationCapacityAsync(db, capacity.MaximumUsers, now);
+        if (summary.RemainingSlots <= 0)
+            return Results.Conflict(new ProblemDetails { Status = StatusCodes.Status409Conflict, Title = "User capacity has been reached." });
+        var code = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+        var invitation = new Invitation { CodeHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code))), CreatedByUserId = issuerId, CreatedAt = now, ExpiresAt = now.AddDays(days) };
+        db.Invitations.Add(invitation);
+        await db.SaveChangesAsync(context.RequestAborted);
+        await transaction.CommitAsync(context.RequestAborted);
+        return Results.Created($"/api/v1/invitations/{invitation.Id}", new { id = invitation.Id, code, expiresAt = invitation.ExpiresAt });
+    }
+    finally { if (sqliteLock) capacityGate.Release(); }
+}
+static InvitationDetails ToInvitationDetails(InvitationProjection row, DateTimeOffset now)
+{
+    var status = row.RedeemedAt is not null ? "redeemed" : row.IsRevoked ? "revoked" : row.ExpiresAt <= now ? "expired" : "unused";
+    return new InvitationDetails(row.Id, status, row.CreatedAt, row.ExpiresAt, row.RedeemedAt,
+        row.CreatedByUserId, row.RedeemedByUserId, row.RedeemedByEmail, row.RevokedAt);
+}
+static async Task<InvitationCapacity> GetInvitationCapacityAsync(JobPilotDbContext db, int maximumUsers, DateTimeOffset now)
+{
+    var activeUsers = await (from user in db.Users
+                             join userRole in db.UserRoles on user.Id equals userRole.UserId
+                             join role in db.Roles on userRole.RoleId equals role.Id
+                             where role.Name == "User"
+                             select user.Id).CountAsync();
+    var candidateExpirations = await db.Invitations.Where(item => !item.IsRevoked && item.RedeemedAt == null).Select(item => item.ExpiresAt).ToArrayAsync();
+    var reservedInvitations = candidateExpirations.Count(expiresAt => expiresAt > now);
+    return new InvitationCapacity(maximumUsers, activeUsers, reservedInvitations, maximumUsers - activeUsers - reservedInvitations);
+}
+
 app.Run();
+
+static async Task<IResult> RegisterAsync(RegisterRequest request, JobPilotDbContext db, UserManager<ApplicationUser> users, SemaphoreSlim sqliteRedemptionGate, IOptions<InvitationCapacityOptions> capacity, CancellationToken cancellationToken)
+{
+    var email = request.Email?.Trim();
+    if (string.IsNullOrWhiteSpace(email) || email.Length > 256 || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email) ||
+        string.IsNullOrWhiteSpace(request.Password) || request.Password.Length > 128 || string.IsNullOrWhiteSpace(request.InvitationCode))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["request"] = ["Email, password, and invitation code are required and must be valid."] });
+
+    var useSqliteGate = db.Database.IsSqlite();
+    if (useSqliteGate) await sqliteRedemptionGate.WaitAsync(cancellationToken);
+    try
+    {
+        var now = DateTimeOffset.UtcNow;
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.InvitationCode)));
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var invitation = await db.Invitations.SingleOrDefaultAsync(item => item.CodeHash == hash && !item.IsRevoked && item.RedeemedAt == null);
+        if (invitation is null || invitation.ExpiresAt <= now)
+        {
+            await transaction.RollbackAsync();
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["invitationCode"] = ["Invitation code is invalid or unavailable."] });
+        }
+
+        var occupancy = await GetInvitationCapacityAsync(db, capacity.Value.MaximumUsers, now);
+        if (occupancy.ActiveUsers + occupancy.ReservedInvitations > capacity.Value.MaximumUsers)
+        {
+            await transaction.RollbackAsync();
+            return Results.Conflict(new ProblemDetails { Status = StatusCodes.Status409Conflict, Title = "User capacity has been reached." });
+        }
+        var user = new ApplicationUser { UserName = email, Email = email };
+        var created = await users.CreateAsync(user, request.Password);
+        if (!created.Succeeded)
+        {
+            await transaction.RollbackAsync();
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["account"] = ["The account details are invalid or unavailable."] });
+        }
+
+        var roleResult = await users.AddToRoleAsync(user, "User");
+        if (!roleResult.Succeeded)
+        {
+            await transaction.RollbackAsync();
+            return Results.Problem(statusCode: 500, title: "Registration could not be completed.");
+        }
+
+        var consumedAt = DateTimeOffset.UtcNow;
+        if (invitation.ExpiresAt <= consumedAt)
+        {
+            await transaction.RollbackAsync();
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["invitationCode"] = ["Invitation code is invalid or unavailable."] });
+        }
+        var consumed = await db.Invitations.Where(item => item.Id == invitation.Id && !item.IsRevoked && item.RedeemedAt == null)
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.RedeemedAt, consumedAt).SetProperty(item => item.RedeemedByUserId, user.Id));
+        if (consumed != 1)
+        {
+            await transaction.RollbackAsync();
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["invitationCode"] = ["Invitation code is invalid or unavailable."] });
+        }
+
+        await transaction.CommitAsync();
+        return Results.Created("/api/v1/auth/me", new { email = user.Email });
+    }
+    finally
+    {
+        if (useSqliteGate) sqliteRedemptionGate.Release();
+    }
+}
+
+static string ReadSecret()
+{
+    var value = new StringBuilder();
+    while (true)
+    {
+        var key = Console.ReadKey(intercept: true);
+        if (key.Key == ConsoleKey.Enter) break;
+        if (key.Key == ConsoleKey.Backspace && value.Length > 0) value.Length--;
+        else if (!char.IsControl(key.KeyChar)) value.Append(key.KeyChar);
+    }
+    Console.WriteLine();
+    return value.ToString();
+}
+
+public sealed class InvitationOptions
+{
+    public int DefaultExpiryDays { get; set; } = 7;
+}
+public sealed class InvitationCapacityOptions
+{
+    public int MaximumUsers { get; set; } = 10;
+}
+
+public sealed record RegisterRequest(string Email, string Password, string InvitationCode);
+public sealed record LoginRequest(string Email, string Password);
+public sealed record InviteRequest(int? ExpiryDays);
+public sealed record InvitationCapacity(int MaxUsers, int ActiveUsers, int ReservedInvitations, int RemainingSlots);
+public sealed record InvitationPage(IReadOnlyList<InvitationDetails> Items, int Page, int PageSize, int TotalCount);
+public sealed record InvitationDetails(long Id, string Status, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RedeemedAt, string CreatedByUserId, string? RedeemedByUserId, string? RedeemedByEmail, DateTimeOffset? RevokedAt);
+public sealed record InvitationProjection(long Id, string CreatedByUserId, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RedeemedAt, string? RedeemedByUserId, string? RedeemedByEmail, bool IsRevoked, DateTimeOffset? RevokedAt);
 
 public partial class Program;

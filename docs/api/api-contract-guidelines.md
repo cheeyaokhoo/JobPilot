@@ -39,6 +39,19 @@ Collection endpoints should use one documented convention consistently: `page` (
 
 Use ASP.NET Core Identity and the HTTP-only application cookie. Protected routes must document the cookie security scheme and required role/ownership policy. Do not put credentials in local storage or hand-roll password storage. Every state-changing API request must validate the anti-forgery token supplied in `X-XSRF-TOKEN`; obtain a request token from `GET /api/v1/security/csrf-token`. Enforce user ownership on personal data even when the user is authenticated.
 
+Phase 2 identity routes currently implemented:
+
+- `POST /api/v1/auth/register` accepts `email`, `password`, and `invitationCode`; successful registration consumes the invitation and assigns the `User` role. It requires `X-XSRF-TOKEN` and returns `201`.
+- `POST /api/v1/auth/login` accepts `email` and `password`, sets the HTTP-only Identity cookie, and returns `204`; invalid credentials return a generic `401` Problem Details response. It requires `X-XSRF-TOKEN`.
+- `POST /api/v1/auth/logout` requires the cookie and CSRF token; returns `204`.
+- `GET /api/v1/auth/me` requires the cookie and returns the authenticated user's ID, email, and roles.
+- `POST /api/v1/invitations` requires the Admin role and CSRF token. It returns the plaintext invitation code once, together with its expiry.
+- `GET /api/v1/invitations` and `GET /api/v1/invitations/{id}` require the Admin role and return safe invitation metadata without codes or verifiers.
+- `GET /api/v1/invitations/capacity` requires the Admin role and returns the configured user limit, active Users, active reservations, and remaining slots.
+- `DELETE /api/v1/invitations/{id}` requires the Admin role and CSRF token. It returns `204` only for an unused, unexpired invitation and `404` otherwise.
+
+See [Phase 2 Authentication and Invitation Contract](phase-2-authentication-frontend-contract.md) for request/response fields, cookie and CORS behavior, CSRF setup, validation failures, capacity responses, and authorization statuses.
+
 ## Versioning and change control
 
 The initial strategy is a major version in the URL (`/api/v1`). Compatible additive changes may remain within v1 when existing clients continue to work. Removing/renaming fields, changing meaning, tightening validation, or changing status/authorization behavior is breaking: document it, communicate it to frontend consumers, and introduce `/api/v2` when compatibility cannot be preserved. Update OpenAPI and shared frontend types in the same change. JSON remains the API representation.

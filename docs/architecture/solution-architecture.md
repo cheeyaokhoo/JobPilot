@@ -32,7 +32,7 @@ SQLite and PostgreSQL differ in type mapping, collation, identity generation, an
 
 ## Authentication and data isolation
 
-ASP.NET Core Identity is registered with `ApplicationUser` and role support. The application cookie is HTTP-only, uses `SameSite=Lax`, and requires HTTPS outside Development. Admin and User are the planned roles; role creation, login, invitations, and authorization policies await the authentication phase. There are no authenticated business endpoints yet.
+ASP.NET Core Identity is registered with `ApplicationUser` and role support. The application cookie is HTTP-only, uses `SameSite=Lax`, and requires HTTPS outside Development. Admin and User roles are provisioned through ASP.NET Core Identity. Authentication uses the HTTP-only application cookie; Admin invitation routes require the Admin role, and state-changing API routes use the anti-forgery header.
 
 The API issues an anti-forgery request token at `GET /api/v1/security/csrf-token`. State-changing `/api` requests must include its value in `X-XSRF-TOKEN`; API requests that omit or fail validation receive a Problem Details 400 response. Ownership checks and per-user data isolation must be enforced in application use cases when personal data is introduced.
 

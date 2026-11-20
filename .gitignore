@@ -1,6 +1,7 @@
 # .NET
 **/bin/
 **/obj/
+/backend/.tools/
 *.user
 *.suo
 *.cache

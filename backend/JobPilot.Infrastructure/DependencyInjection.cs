@@ -23,15 +23,21 @@ public static class DependencyInjection
             throw new InvalidOperationException("ConnectionStrings:Default must be configured.");
         }
 
+        var migrationsAssembly = provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase)
+            ? "JobPilot.Migrations.Sqlite"
+            : provider.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase)
+                ? "JobPilot.Migrations.PostgreSql"
+                : throw new InvalidOperationException($"Unsupported database provider '{provider}'. Use Sqlite or PostgreSQL.");
+
         services.AddDbContext<JobPilotDbContext>(options =>
         {
             if (provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
             {
-                options.UseSqlite(connectionString);
+                options.UseSqlite(connectionString, sql => sql.MigrationsAssembly(migrationsAssembly));
             }
             else if (provider.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase))
             {
-                options.UseNpgsql(connectionString);
+                options.UseNpgsql(connectionString, postgres => postgres.MigrationsAssembly(migrationsAssembly));
             }
             else
             {
@@ -46,6 +52,7 @@ public static class DependencyInjection
             .AddIdentityCore<ApplicationUser>()
             .AddRoles<IdentityRole>()
             .AddSignInManager()
+            .AddDefaultTokenProviders()
             .AddEntityFrameworkStores<JobPilotDbContext>();
 
         services.ConfigureApplicationCookie(options =>
