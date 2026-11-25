@@ -28,6 +28,15 @@ export function never(): Promise<Response> {
 
 export const csrf = (token: string): Handler => () => json(200, { requestToken: token })
 
+// Unexpected routes hit during the current test; checked and cleared by the global afterEach.
+let pendingUnexpected: string[] = []
+
+export function takeUnexpectedFetches(): string[] {
+  const result = pendingUnexpected
+  pendingUnexpected = []
+  return result
+}
+
 /**
  * Stubs global fetch with a "METHOD /path" route table. A route may be a
  * single handler or a queue of handlers (the last one repeats).
@@ -49,8 +58,11 @@ export function mockFetch(routes: Record<string, Handler | Handler[]>) {
     })
     const route = routes[key]
     if (!route) {
+      // Strict: record it so the global afterEach fails the test, and reject so
+      // the code under test cannot treat it as a real server response.
       unexpected.push(key)
-      return new Response(null, { status: 599 })
+      pendingUnexpected.push(key)
+      throw new Error(`Unexpected fetch: ${key}`)
     }
     const handler = Array.isArray(route) ? (route.length > 1 ? route.shift()! : route[0]) : route
     return handler(init)

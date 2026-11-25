@@ -42,7 +42,7 @@ Use ASP.NET Core Identity and the HTTP-only application cookie. Protected routes
 Phase 2 identity routes currently implemented:
 
 - `POST /api/v1/auth/register` accepts `email`, `password`, and `invitationCode`; successful registration consumes the invitation and assigns the `User` role. It requires `X-XSRF-TOKEN` and returns `201`.
-- `POST /api/v1/auth/login` accepts `email` and `password`, sets the HTTP-only Identity cookie, and returns `204`; invalid credentials return a generic `401` Problem Details response. It requires `X-XSRF-TOKEN`.
+- `POST /api/v1/auth/login` accepts `email` and `password`, sets the HTTP-only Identity cookie, and returns `204`; invalid credentials and unknown email return the same generic `401` Problem Details response. It requires `X-XSRF-TOKEN` and is limited to 20 attempts per peer IP per 300 seconds by default; excess attempts return `429`. See [Admin operations](../security/admin-operations.md) for Identity lockout and trusted proxy requirements.
 - `POST /api/v1/auth/logout` requires the cookie and CSRF token; returns `204`.
 - `GET /api/v1/auth/me` requires the cookie and returns the authenticated user's ID, email, and roles.
 - `POST /api/v1/invitations` requires the Admin role and CSRF token. It returns the plaintext invitation code once, together with its expiry.

@@ -32,7 +32,7 @@ Anonymous, with a valid CSRF token. Request:
 
 ### `POST /api/v1/auth/login`
 
-Anonymous, with a valid CSRF token. Request is `{ "email": "...", "password": "..." }`. Success returns `204` and sets the Identity cookie. Invalid credentials return a generic `401` Problem Details response.
+Anonymous, with a valid CSRF token. Request is `{ "email": "...", "password": "..." }`. Success returns `204` and sets the Identity cookie. Invalid credentials and unknown email return the same generic `401` Problem Details response. The endpoint is limited to 20 requests per peer IP address per 300 seconds by default; rejected requests return `429`. Non-Admin accounts retain Identity lockout (five failed attempts, five-minute duration); Admin password failures do not increment the account lockout counter.
 
 ### `POST /api/v1/auth/logout`
 
@@ -68,3 +68,5 @@ Requires the Identity cookie and Admin role. Returns the same safe metadata for 
 Requires the Identity cookie and Admin role. Returns `maxUsers`, `activeUsers`, `reservedInvitations`, and `remainingSlots`. A reservation is an unredeemed, unrevoked invitation whose expiry is in the future. `remainingSlots = maxUsers - activeUsers - reservedInvitations`.
 
 `DELETE /api/v1/invitations/{id}` returns `204` only for an unused, unexpired invitation; redeemed, expired, revoked, and missing invitations return `404`. Registration and issuance both check capacity within serializable transactions. SQLite also serializes those operations with a process-local gate to avoid in-process writer contention; SQLite's database write lock remains the cross-process guard. On SQLite, candidate expiry timestamps are materialized and compared in .NET because the EF SQLite provider does not support DateTimeOffset ordering; the revoke mutation is a parameterized SQL update using provider-mapped UTC timestamps. PostgreSQL uses native timestamp comparison. Serializable isolation may abort one concurrent transaction; this preserves the limit, though PostgreSQL concurrency has not been runtime-verified here.
+
+Server-side first-Admin Bootstrap and Admin Recovery commands are documented in [Admin operations](../security/admin-operations.md). They are local host operations and do not add HTTP routes.

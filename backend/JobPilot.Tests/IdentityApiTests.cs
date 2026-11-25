@@ -36,6 +36,7 @@ public sealed class IdentityApiTests : IAsyncLifetime
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.ConfigureLogging(logging => logging.AddProvider(new RecordingLoggerProvider(_capturedLogs)));
+            builder.ConfigureServices(services => services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero));
             builder.UseSetting("Database:Provider", "Sqlite");
             builder.UseSetting("ConnectionStrings:Default", _connectionString);
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string,string?>
@@ -50,10 +51,10 @@ public sealed class IdentityApiTests : IAsyncLifetime
         var manager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var admin = new ApplicationUser { UserName = "admin@example.test", Email = "admin@example.test", EmailConfirmed = true };
         Assert.True((await manager.CreateAsync(admin, "Admin!Password234")).Succeeded);
-        Assert.True((await manager.AddToRoleAsync(admin, "Admin")).Succeeded);
+        Assert.True((await manager.AddToRoleAsync(admin, RoleNames.Admin)).Succeeded);
         var user = new ApplicationUser { UserName = "user@example.test", Email = "user@example.test", EmailConfirmed = true };
         Assert.True((await manager.CreateAsync(user, "User!Password234")).Succeeded);
-        Assert.True((await manager.AddToRoleAsync(user, "User")).Succeeded);
+        Assert.True((await manager.AddToRoleAsync(user, RoleNames.User)).Succeeded);
         _user = _factory.CreateClient();
     }
 
@@ -293,7 +294,7 @@ public sealed class IdentityApiTests : IAsyncLifetime
         using (var scope = _factory.Services.CreateScope())
         {
             var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-            var userRole = await roles.FindByNameAsync("User");
+            var userRole = await roles.FindByNameAsync(RoleNames.User);
             userRole!.Name = "UnavailableUser";
             Assert.True((await roles.UpdateAsync(userRole)).Succeeded);
         }
@@ -311,7 +312,7 @@ public sealed class IdentityApiTests : IAsyncLifetime
         {
             var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
             var userRole = await roles.FindByNameAsync("UnavailableUser");
-            userRole!.Name = "User";
+            userRole!.Name = RoleNames.User;
             Assert.True((await roles.UpdateAsync(userRole)).Succeeded);
         }
         using var retryClient = _factory.CreateClient();
@@ -530,7 +531,7 @@ public sealed class IdentityApiTests : IAsyncLifetime
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         await RoleProvisioner.EnsureRolesAsync(roles);
         await RoleProvisioner.EnsureRolesAsync(roles);
-        Assert.Equal(new[] { "Admin", "User" }, await roles.Roles.OrderBy(role => role.Name).Select(role => role.Name).ToArrayAsync());
+        Assert.Equal(new[] { RoleNames.Admin, RoleNames.User }, await roles.Roles.OrderBy(role => role.Name).Select(role => role.Name).ToArrayAsync());
     }
 
     [Fact]
@@ -551,14 +552,225 @@ public sealed class IdentityApiTests : IAsyncLifetime
         Assert.Contains(registerPost.GetProperty("parameters").EnumerateArray(), parameter => parameter.GetProperty("name").GetString() == "X-XSRF-TOKEN");
         Assert.True(paths.TryGetProperty("/api/v1/invitations", out var invitations));
         Assert.True(invitations.GetProperty("post").GetProperty("responses").TryGetProperty("409", out _));
+        var login = paths.GetProperty("/api/v1/auth/login").GetProperty("post");
+        Assert.True(login.GetProperty("responses").TryGetProperty("429", out _));
         var me = paths.GetProperty("/api/v1/auth/me").GetProperty("get");
         Assert.Contains(me.GetProperty("security").EnumerateArray(), requirement => requirement.TryGetProperty("CookieAuth", out _));
         var schemes = document.RootElement.GetProperty("components").GetProperty("securitySchemes");
         Assert.Equal("JobPilot.Auth", schemes.GetProperty("CookieAuth").GetProperty("name").GetString());
     }
 
+    [Fact]
+    public void AdminCommandsRejectPasswordArgumentsInAnySupportedFlagForm()
+    {
+        Assert.True(Program.HasPasswordArgument(["--password", "value"]));
+        Assert.True(Program.HasPasswordArgument(["--password=value"]));
+        Assert.True(Program.HasPasswordArgument(["--PASSWORD=value"]));
+        Assert.False(Program.HasPasswordArgument(["--email", "admin@example.test"]));
+    }
+
+    [Fact]
+    public async Task BootstrapRequiresTwelveCharactersAndMatchingConfirmationThenCreatesOnlyOneAdmin()
+    {
+        await RemoveAllUsersAsync();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var bootstrap = scope.ServiceProvider.GetRequiredService<AdminBootstrapService>();
+            var shortPassword = await bootstrap.CreateFirstAdminAsync("first-admin@example.test", "short!", "short!");
+            var mismatch = await bootstrap.CreateFirstAdminAsync("first-admin@example.test", "LongEnough!Password12", "Different!Password12");
+            var identityRejected = await bootstrap.CreateFirstAdminAsync("first-admin@example.test", "longpassword", "longpassword");
+            Assert.False(shortPassword.Succeeded);
+            Assert.NotEqual(0, shortPassword.ExitCode);
+            Assert.False(mismatch.Succeeded);
+            Assert.False(identityRejected.Succeeded);
+            Assert.DoesNotContain("LongEnough!Password12", mismatch.Message, StringComparison.Ordinal);
+            Assert.NotEqual(0, mismatch.ExitCode);
+            Assert.False(await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().Users.AnyAsync());
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var bootstrap = scope.ServiceProvider.GetRequiredService<AdminBootstrapService>();
+            var result = await bootstrap.CreateFirstAdminAsync("first-admin@example.test", "LongEnough!Password12", "LongEnough!Password12");
+            Assert.True(result.Succeeded);
+            Assert.Equal(0, result.ExitCode);
+        }
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var bootstrap = scope.ServiceProvider.GetRequiredService<AdminBootstrapService>();
+            var second = await bootstrap.CreateFirstAdminAsync("second-admin@example.test", "LongEnough!Password12", "LongEnough!Password12");
+            Assert.False(second.Succeeded);
+            Assert.NotEqual(0, second.ExitCode);
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            Assert.Single(await users.GetUsersInRoleAsync(RoleNames.Admin));
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentBootstrapCreatesAtMostOneInitialAdmin()
+    {
+        await RemoveAllUsersAsync();
+        async Task<AdminCommandResult> AttemptAsync()
+        {
+            using var scope = _factory.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<AdminBootstrapService>()
+                .CreateFirstAdminAsync("first-admin@example.test", "LongEnough!Password12", "LongEnough!Password12");
+        }
+
+        var results = await Task.WhenAll(AttemptAsync(), AttemptAsync());
+        Assert.Single(results, result => result.Succeeded);
+        using var verification = _factory.Services.CreateScope();
+        var users = verification.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        Assert.Single(await users.GetUsersInRoleAsync(RoleNames.Admin));
+    }
+
+    [Fact]
+    public async Task BootstrapRoleProvisioningFailureReturnsSafeFailureWithoutCreatingAdmin()
+    {
+        await RemoveAllUsersAsync();
+        using var scope = _factory.Services.CreateScope();
+        var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+        foreach (var role in roleManager.Roles.ToArray())
+            Assert.True((await roleManager.DeleteAsync(role)).Succeeded);
+
+        var failingRoleManager = new RoleManager<IdentityRole>(
+            scope.ServiceProvider.GetRequiredService<IRoleStore<IdentityRole>>(),
+            [new RejectRoleValidator()],
+            scope.ServiceProvider.GetRequiredService<ILookupNormalizer>(),
+            scope.ServiceProvider.GetRequiredService<IdentityErrorDescriber>(),
+            scope.ServiceProvider.GetRequiredService<ILogger<RoleManager<IdentityRole>>>());
+        var bootstrap = new AdminBootstrapService(
+            scope.ServiceProvider.GetRequiredService<JobPilotDbContext>(),
+            scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
+            failingRoleManager);
+
+        var result = await bootstrap.CreateFirstAdminAsync("first-admin@example.test", "LongEnough!Password12", "LongEnough!Password12");
+
+        Assert.False(result.Succeeded);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.DoesNotContain("LongEnough!Password12", result.Message, StringComparison.Ordinal);
+        Assert.Empty(await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().GetUsersInRoleAsync(RoleNames.Admin));
+    }
+
+    [Fact]
+    public async Task AdminRecoveryRequiresAnExistingAdminAndResetsIdentityPasswordAndStamp()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var recovery = scope.ServiceProvider.GetRequiredService<AdminRecoveryService>();
+        var unknown = await recovery.ResetAdminPasswordAsync("missing@example.test", "LongEnough!Password12", "LongEnough!Password12");
+        var userAccount = await recovery.ResetAdminPasswordAsync("user@example.test", "LongEnough!Password12", "LongEnough!Password12");
+        var mismatch = await recovery.ResetAdminPasswordAsync("admin@example.test", "LongEnough!Password12", "OtherLong!Password12");
+        var shortPassword = await recovery.ResetAdminPasswordAsync("admin@example.test", "short!", "short!");
+        var identityRejected = await recovery.ResetAdminPasswordAsync("admin@example.test", "longpassword", "longpassword");
+        Assert.False(unknown.Succeeded);
+        Assert.False(userAccount.Succeeded);
+        Assert.False(mismatch.Succeeded);
+        Assert.False(shortPassword.Succeeded);
+        Assert.False(identityRejected.Succeeded);
+        Assert.DoesNotContain("NewAdmin!Password123", mismatch.Message, StringComparison.Ordinal);
+
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var admin = await users.FindByEmailAsync("admin@example.test");
+        var oldStamp = admin!.SecurityStamp;
+        for (var i = 0; i < 5; i++) await users.AccessFailedAsync(admin);
+        Assert.True(await users.IsLockedOutAsync(admin));
+        var result = await recovery.ResetAdminPasswordAsync("admin@example.test", "NewAdmin!Password123", "NewAdmin!Password123");
+        Assert.True(result.Succeeded);
+        admin = await users.FindByEmailAsync("admin@example.test");
+        Assert.NotEqual(oldStamp, admin!.SecurityStamp);
+        Assert.False(await users.IsLockedOutAsync(admin));
+        Assert.True(await users.CheckPasswordAsync(admin, "NewAdmin!Password123"));
+        Assert.False(await users.CheckPasswordAsync(admin, "Admin!Password234"));
+    }
+
+    [Fact]
+    public async Task AdminRecoveryInvalidatesPreviouslyIssuedCookieAtNextStampValidation()
+    {
+        using var client = _factory.CreateClient();
+        await LoginAsync(client, "admin@example.test", "Admin!Password234");
+        using var beforeRecovery = await client.GetAsync("/api/v1/auth/me");
+        Assert.Equal(HttpStatusCode.OK, beforeRecovery.StatusCode);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var recovery = scope.ServiceProvider.GetRequiredService<AdminRecoveryService>();
+            var result = await recovery.ResetAdminPasswordAsync("admin@example.test", "NewAdmin!Password123", "NewAdmin!Password123");
+            Assert.True(result.Succeeded);
+        }
+
+        using var afterRecovery = await client.GetAsync("/api/v1/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, afterRecovery.StatusCode);
+    }
+
+    [Fact]
+    public async Task LoginUsesGenericFailureForUnknownEmailAndLimitsOnlyLoginRequests()
+    {
+        using var client = _factory.CreateClient();
+        var csrf = await CsrfAsync(client);
+        using var knownFailure = await client.SendAsync(JsonRequest(HttpMethod.Post, "/api/v1/auth/login", new { email = "user@example.test", password = "Wrong!Password234" }, csrf));
+        using var unknownFailure = await client.SendAsync(JsonRequest(HttpMethod.Post, "/api/v1/auth/login", new { email = "unknown@example.test", password = "Wrong!Password234" }, csrf));
+        Assert.Equal(HttpStatusCode.Unauthorized, knownFailure.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, unknownFailure.StatusCode);
+        using var knownBody = JsonDocument.Parse(await knownFailure.Content.ReadAsStringAsync());
+        using var unknownBody = JsonDocument.Parse(await unknownFailure.Content.ReadAsStringAsync());
+        Assert.Equal(knownBody.RootElement.GetProperty("title").GetString(), unknownBody.RootElement.GetProperty("title").GetString());
+
+        for (var requestNumber = 0; requestNumber < 18; requestNumber++)
+        {
+            using var response = await client.SendAsync(JsonRequest(HttpMethod.Post, "/api/v1/auth/login", new { email = "unknown@example.test", password = "Wrong!Password234" }, csrf));
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+        using var health = await client.GetAsync("/api/v1/health");
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        using var limited = await client.SendAsync(JsonRequest(HttpMethod.Post, "/api/v1/auth/login", new { email = "unknown@example.test", password = "Wrong!Password234" }, csrf));
+        Assert.Equal((HttpStatusCode)429, limited.StatusCode);
+        Assert.DoesNotContain("Wrong!Password234", string.Join("\n", _capturedLogs), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task IdentityLockoutStillAppliesAfterRepeatedInvalidPasswords()
+    {
+        using var client = _factory.CreateClient();
+        var csrf = await CsrfAsync(client);
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            using var failed = await client.SendAsync(JsonRequest(HttpMethod.Post, "/api/v1/auth/login", new { email = "user@example.test", password = "Wrong!Password234" }, csrf));
+            Assert.Equal(HttpStatusCode.Unauthorized, failed.StatusCode);
+        }
+        using var lockedOut = await client.SendAsync(JsonRequest(HttpMethod.Post, "/api/v1/auth/login", new { email = "user@example.test", password = "User!Password234" }, csrf));
+        Assert.Equal(HttpStatusCode.Unauthorized, lockedOut.StatusCode);
+    }
+
+    [Fact]
+    public async Task RepeatedInvalidAdminPasswordsDoNotLockTheOnlyAdminAccount()
+    {
+        using var client = _factory.CreateClient();
+        var csrf = await CsrfAsync(client);
+        for (var attempt = 0; attempt < 8; attempt++)
+        {
+            using var failed = await client.SendAsync(JsonRequest(HttpMethod.Post, "/api/v1/auth/login", new { email = "admin@example.test", password = "Wrong!Password234" }, csrf));
+            Assert.Equal(HttpStatusCode.Unauthorized, failed.StatusCode);
+        }
+        using var successful = await client.SendAsync(JsonRequest(HttpMethod.Post, "/api/v1/auth/login", new { email = "admin@example.test", password = "Admin!Password234" }, csrf));
+        Assert.Equal(HttpStatusCode.NoContent, successful.StatusCode);
+    }
+
+    private async Task RemoveAllUsersAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        foreach (var user in users.Users.ToArray())
+            Assert.True((await users.DeleteAsync(user)).Succeeded);
+    }
+
     private sealed record CsrfResponse(string RequestToken);
     private sealed record InvitationResponse(long Id, string Code, DateTimeOffset ExpiresAt);
+
+    private sealed class RejectRoleValidator : IRoleValidator<IdentityRole>
+    {
+        public Task<IdentityResult> ValidateAsync(RoleManager<IdentityRole> manager, IdentityRole role) =>
+            Task.FromResult(IdentityResult.Failed(new IdentityError { Description = "Role provisioning rejected by test." }));
+    }
 
     private sealed class RecordingLoggerProvider(ConcurrentQueue<string> messages) : ILoggerProvider
     {

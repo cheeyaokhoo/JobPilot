@@ -49,11 +49,15 @@ Development defaults to SQLite at `backend/JobPilot.API/App_Data/jobpilot.db`. F
 
 ## Current status
 
-Phase 1 sets up solution structure, Identity/EF Core registration, centralized provider selection, cookie and anti-forgery defaults, an API liveness endpoint, OpenAPI/Swagger, and a minimal React shell. No job sources, matching, invitations, login UI, personal data, or business schema are implemented. No migrations have been created. The original console starter remains unchanged.
+Phase 1 established the solution structure, Identity/EF Core registration, provider selection, cookie and anti-forgery defaults, API liveness, OpenAPI/Swagger, and a minimal React shell. Phase 2A/B added provider-specific Identity and invitation migrations plus the backend authentication and invitation APIs; SQLite migration application is verified, while PostgreSQL runtime application remains unverified. Job sources, matching, and future user-owned business data are not implemented. The original console starter remains unchanged.
 
 Phase 2C adds the authentication frontend: Login (`/login`), invitation Registration (`/register`), and a minimal authenticated placeholder (`/`). Session state is restored from the HttpOnly `JobPilot.Auth` cookie through `GET /api/v1/auth/me`; no tokens are stored in browser storage. The centralized API client (`frontend/src/services/api.ts`) sends credentials, attaches `X-XSRF-TOKEN` to state-changing requests, and discards the in-memory CSRF token whenever the signed-in identity changes.
 
 Phase 2D.2 adds the Admin dashboard at `/admin`. It is shown only when `/auth/me` reports the `Admin` role (the backend still authorizes every request); User accounts see an access-denied page. It displays invitation capacity, a paginated invitation list with lifecycle status, invitation generation with an optional 1–30 day expiry, and confirmed revocation of unused invitations. A generated plaintext code is kept only in the generation dialog's component state, shown once, and discarded when the dialog closes or the page is left; it is never written to browser storage or logged. User management is not implemented.
+
+Phase 2D.3 hardens the frontend dialogs. `Modal` uses the native `<dialog>` element with `showModal()`, so the rest of the page is inert while a dialog is open; focus moves into the dialog, Tab/Shift+Tab wrap inside it, Escape is handled only by the topmost dialog, and focus returns to the opener on close. The generated-invitation result view can be closed only with **Done** (not Escape or a backdrop click), warns before a page reload while the code is shown, and selects the code for manual copying when the Clipboard API is unavailable or denied. If a create request fails without a clear outcome (lost response or 5xx), the Admin is told to check the invitation list before trying again; the request is never retried automatically.
+
+Phase 2D.3 adds backend security hardening. See [Admin operations](docs/security/admin-operations.md) for first-Admin Bootstrap and Recovery commands, password rules, login limiting, trusted proxy requirements, session invalidation timing, and the remaining PostgreSQL verification task. Frontend Phase 2D.3 hardening is separate; Phase 2 remains incomplete until that work and PostgreSQL deployment checks are complete.
 
 ## Project documents
 

@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, Ref } from 'react'
 
 type ButtonVariant = 'primary' | 'secondary' | 'danger'
 
@@ -11,6 +11,8 @@ const variantClasses: Record<ButtonVariant, string> = {
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant
   size?: 'sm' | 'md'
+  /** React 19 passes ref as a regular prop; it is forwarded to the <button>. */
+  ref?: Ref<HTMLButtonElement>
 }
 
 export default function Button({ variant = 'secondary', size = 'md', type = 'button', className = '', ...props }: ButtonProps) {

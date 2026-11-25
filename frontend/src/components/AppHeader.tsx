@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { isAdmin } from '../auth/roles'
 import Alert from './Alert'
+import Button from './Button'
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors ${
@@ -49,14 +50,9 @@ export default function AppHeader() {
             <span className="truncate text-sm text-slate-600" title={user?.email}>
               {user?.email}
             </span>
-            <button
-              type="button"
-              onClick={handleLogout}
-              disabled={signingOut}
-              className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
-            >
+            <Button onClick={handleLogout} disabled={signingOut} className="shrink-0">
               {signingOut ? 'Signing out…' : 'Sign out'}
-            </button>
+            </Button>
           </div>
         </div>
       </header>

@@ -5,12 +5,14 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 using System.Data;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -79,8 +81,34 @@ builder.Services.AddAuthorization();
 builder.Services.AddSingleton(new SemaphoreSlim(1, 1));
 builder.Services.AddJobPilotInfrastructure(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.Configure<IdentityOptions>(options => options.User.RequireUniqueEmail = true);
+builder.Services.Configure<IdentityOptions>(options =>
+{
+    options.Lockout.AllowedForNewUsers = true;
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+});
+builder.Services.AddScoped<AdminBootstrapService>();
+builder.Services.AddScoped<AdminRecoveryService>();
+builder.Services.AddSingleton<DummyPasswordVerifier>();
 builder.Services.AddOptions<InvitationOptions>().BindConfiguration("Invitations").Validate(options => options.DefaultExpiryDays is > 0 and <= 30, "Invitation expiry must be 1 to 30 days.").ValidateOnStart();
 builder.Services.AddOptions<InvitationCapacityOptions>().BindConfiguration("InvitationCapacity").Validate(options => options.MaximumUsers is > 0 and <= 10, "MaximumUsers must be between 1 and 10.").ValidateOnStart();
+var loginPermitLimit = builder.Configuration.GetValue("LoginRateLimit:PermitLimit", 20);
+var loginWindowSeconds = builder.Configuration.GetValue("LoginRateLimit:WindowSeconds", 300);
+if (loginPermitLimit <= 0 || loginWindowSeconds <= 0)
+    throw new InvalidOperationException("LoginRateLimit values must be positive.");
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login-by-ip", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = loginPermitLimit,
+            Window = TimeSpan.FromSeconds(loginWindowSeconds),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+});
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
     ?? (builder.Environment.IsDevelopment() ? ["http://localhost:5173"] : []);
 if (allowedOrigins.Any(origin => !Uri.TryCreate(origin, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || origin.Contains('*')))
@@ -93,53 +121,59 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
 
 var app = builder.Build();
 
-if (args.Contains("--bootstrap-admin", StringComparer.Ordinal))
+var bootstrapRequested = args.Contains("--bootstrap-admin", StringComparer.Ordinal);
+var recoveryRequested = args.Contains("--recover-admin", StringComparer.Ordinal);
+if (bootstrapRequested && recoveryRequested)
 {
-    var emailArg = args.SkipWhile(arg => arg != "--email").Skip(1).FirstOrDefault();
-    var secret = app.Configuration["Bootstrap:Secret"];
-    if (string.IsNullOrWhiteSpace(secret) || string.IsNullOrWhiteSpace(emailArg))
+    Console.Error.WriteLine("Choose either --bootstrap-admin or --recover-admin.");
+    Environment.ExitCode = 2;
+    return;
+}
+
+if (bootstrapRequested)
+{
+    var email = args.SkipWhile(arg => arg != "--email").Skip(1).FirstOrDefault();
+    if (Program.HasPasswordArgument(args) || string.IsNullOrWhiteSpace(email))
     {
-        Console.Error.WriteLine("Bootstrap requires Bootstrap:Secret configuration and --email. Password will be requested securely.");
+        Console.Error.WriteLine("Usage: dotnet run --project backend/JobPilot.API -- --bootstrap-admin --email <admin-email>");
+        Console.Error.WriteLine("The password and confirmation are entered interactively and must not be supplied as arguments.");
+        Environment.ExitCode = 2;
         return;
     }
 
-    Console.Write("Admin password: ");
+    Console.WriteLine("First Admin Bootstrap is protected by server and database access permissions.");
+    Console.Write("Admin password (minimum 12 characters): ");
     var password = ReadSecret();
+    Console.Write("Confirm Admin password: ");
+    var confirmation = ReadSecret();
     await using var scope = app.Services.CreateAsyncScope();
-    var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-    await RoleProvisioner.EnsureRolesAsync(roleManager);
-    var db = scope.ServiceProvider.GetRequiredService<JobPilotDbContext>();
-    var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-    var adminsExist = await (from user in db.Users
-        join userRole in db.UserRoles on user.Id equals userRole.UserId
-        join role in db.Roles on userRole.RoleId equals role.Id
-        where role.Name == "Admin"
-        select user.Id).AnyAsync();
-    if (adminsExist)
+    var result = await scope.ServiceProvider.GetRequiredService<AdminBootstrapService>()
+        .CreateFirstAdminAsync(email, password, confirmation);
+    (result.Succeeded ? Console.Out : Console.Error).WriteLine(result.Message);
+    Environment.ExitCode = result.ExitCode;
+    return;
+}
+
+if (recoveryRequested)
+{
+    if (Program.HasPasswordArgument(args))
     {
-        Console.Error.WriteLine("Bootstrap refused: an Admin already exists.");
+        Console.Error.WriteLine("Do not provide passwords as command-line arguments; enter them at the prompts.");
+        Environment.ExitCode = 2;
         return;
     }
 
-    await using var transaction = await db.Database.BeginTransactionAsync();
-    var admin = new ApplicationUser { UserName = emailArg, Email = emailArg, EmailConfirmed = true };
-    var create = await users.CreateAsync(admin, password);
-    if (!create.Succeeded)
-    {
-        await transaction.RollbackAsync();
-        Console.Error.WriteLine("Bootstrap failed: account validation was not satisfied.");
-        return;
-    }
-    var assign = await users.AddToRoleAsync(admin, "Admin");
-    if (!assign.Succeeded)
-    {
-        await transaction.RollbackAsync();
-        await users.DeleteAsync(admin);
-        Console.Error.WriteLine("Bootstrap failed while assigning the Admin role.");
-        return;
-    }
-    await transaction.CommitAsync();
-    Console.WriteLine("Initial Admin created.");
+    Console.Write("Admin email: ");
+    var email = Console.ReadLine();
+    Console.Write("New Admin password (minimum 12 characters): ");
+    var password = ReadSecret();
+    Console.Write("Confirm new password: ");
+    var confirmation = ReadSecret();
+    await using var scope = app.Services.CreateAsyncScope();
+    var result = await scope.ServiceProvider.GetRequiredService<AdminRecoveryService>()
+        .ResetAdminPasswordAsync(email, password, confirmation);
+    (result.Succeeded ? Console.Out : Console.Error).WriteLine(result.Message);
+    Environment.ExitCode = result.ExitCode;
     return;
 }
 
@@ -150,7 +184,9 @@ await using (var scope = app.Services.CreateAsyncScope())
 
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
+app.UseRouting();
 app.UseCors("Frontend");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.Use(async (context, next) =>
@@ -202,20 +238,25 @@ auth.MapPost("/register", async (RegisterRequest request, JobPilotDbContext db, 
     .WithDescription("Creates a User account and consumes a valid invitation exactly once. Requires the X-XSRF-TOKEN header.")
     .Produces(StatusCodes.Status201Created).ProducesValidationProblem().Produces(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status500InternalServerError);
 
-auth.MapPost("/login", async (LoginRequest request, SignInManager<ApplicationUser> signIn, UserManager<ApplicationUser> users) =>
+auth.MapPost("/login", async (LoginRequest request, SignInManager<ApplicationUser> signIn, UserManager<ApplicationUser> users, DummyPasswordVerifier dummyPasswordVerifier) =>
     {
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password))
             return Results.Problem(statusCode: 401, title: "Invalid email or password.");
         var user = await users.FindByEmailAsync(request.Email.Trim());
-        if (user is null) return Results.Problem(statusCode: 401, title: "Invalid email or password.");
-        var result = await signIn.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+        if (user is null)
+        {
+            dummyPasswordVerifier.Verify(request.Password);
+            return Results.Problem(statusCode: 401, title: "Invalid email or password.");
+        }
+        var isAdmin = await users.IsInRoleAsync(user, RoleNames.Admin);
+        var result = await signIn.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: !isAdmin);
         if (!result.Succeeded) return Results.Problem(statusCode: 401, title: "Invalid email or password.");
         await signIn.SignInAsync(user, isPersistent: false);
         return Results.NoContent();
     })
-    .WithName("Login").WithSummary("Sign in with email and password")
-    .WithDescription("Sets the HTTP-only Identity cookie. Requires the X-XSRF-TOKEN header.")
-    .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status401Unauthorized);
+    .RequireRateLimiting("login-by-ip").WithName("Login").WithSummary("Sign in with email and password")
+    .WithDescription("Sets the HTTP-only Identity cookie. Requires the X-XSRF-TOKEN header. Limited to 20 attempts per client IP every five minutes.")
+    .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status429TooManyRequests);
 
 auth.MapPost("/logout", async (SignInManager<ApplicationUser> signIn) =>
     {
@@ -235,7 +276,7 @@ auth.MapGet("/me", async (System.Security.Claims.ClaimsPrincipal principal, User
     .RequireAuthorization().WithName("GetCurrentUser").WithSummary("Get the authenticated user's identity and roles")
     .Produces(StatusCodes.Status200OK).Produces(StatusCodes.Status401Unauthorized);
 
-var invitations = app.MapGroup("/api/v1/invitations").WithTags("Invitations").RequireAuthorization(policy => policy.RequireRole("Admin"));
+var invitations = app.MapGroup("/api/v1/invitations").WithTags("Invitations").RequireAuthorization(policy => policy.RequireRole(RoleNames.Admin));
 invitations.MapGet("", async (int? page, int? pageSize, JobPilotDbContext db) =>
 {
     var currentPage = Math.Max(1, page ?? 1);
@@ -331,7 +372,7 @@ static async Task<InvitationCapacity> GetInvitationCapacityAsync(JobPilotDbConte
     var activeUsers = await (from user in db.Users
                              join userRole in db.UserRoles on user.Id equals userRole.UserId
                              join role in db.Roles on userRole.RoleId equals role.Id
-                             where role.Name == "User"
+                             where role.Name == RoleNames.User
                              select user.Id).CountAsync();
     var candidateExpirations = await db.Invitations.Where(item => !item.IsRevoked && item.RedeemedAt == null).Select(item => item.ExpiresAt).ToArrayAsync();
     var reservedInvitations = candidateExpirations.Count(expiresAt => expiresAt > now);
@@ -375,7 +416,7 @@ static async Task<IResult> RegisterAsync(RegisterRequest request, JobPilotDbCont
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["account"] = ["The account details are invalid or unavailable."] });
         }
 
-        var roleResult = await users.AddToRoleAsync(user, "User");
+        var roleResult = await users.AddToRoleAsync(user, RoleNames.User);
         if (!roleResult.Succeeded)
         {
             await transaction.RollbackAsync();
@@ -436,4 +477,8 @@ public sealed record InvitationPage(IReadOnlyList<InvitationDetails> Items, int 
 public sealed record InvitationDetails(long Id, string Status, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RedeemedAt, string CreatedByUserId, string? RedeemedByUserId, string? RedeemedByEmail, DateTimeOffset? RevokedAt);
 public sealed record InvitationProjection(long Id, string CreatedByUserId, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RedeemedAt, string? RedeemedByUserId, string? RedeemedByEmail, bool IsRevoked, DateTimeOffset? RevokedAt);
 
-public partial class Program;
+public partial class Program
+{
+    public static bool HasPasswordArgument(IEnumerable<string> arguments) =>
+        arguments.Any(argument => argument.StartsWith("--password", StringComparison.OrdinalIgnoreCase));
+}

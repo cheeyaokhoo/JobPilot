@@ -14,6 +14,8 @@ type LoginField = 'email' | 'password'
 function loginErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401) return 'Invalid email or password.'
+    // Login is rate limited per IP (contract: 429, no body or Retry-After; window is configurable).
+    if (error.status === 429) return 'Too many sign-in attempts. Please wait a few minutes before trying again.'
     if (error.isNetworkError) return 'Unable to reach JobPilot. Check your connection and try again.'
     if (error.isAntiforgeryFailure) return 'Your security token could not be verified. Refresh the page and try again.'
   }

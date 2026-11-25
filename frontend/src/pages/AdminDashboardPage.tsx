@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import CapacitySummary from '../admin/CapacitySummary'
 import GenerateInvitationDialog from '../admin/GenerateInvitationDialog'
 import InvitationTable from '../admin/InvitationTable'
@@ -22,7 +22,16 @@ export default function AdminDashboardPage() {
   const [revokeTarget, setRevokeTarget] = useState<InvitationSummary | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
 
+  const noticeRef = useRef<HTMLDivElement>(null)
+
   const refresh = useCallback(() => setRefreshToken((token) => token + 1), [])
+
+  // After a revoke dialog closes, its trigger button may disappear when the row
+  // refreshes. Move focus to the outcome message so it is announced and focus
+  // never falls back to the document body.
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus()
+  }, [notice])
 
   useEffect(() => {
     let active = true
@@ -95,7 +104,11 @@ export default function AdminDashboardPage() {
           </p>
         </div>
 
-        {notice && <Alert tone={notice.tone}>{notice.message}</Alert>}
+        {notice && (
+          <div ref={noticeRef} tabIndex={-1} className="outline-none" data-testid="dashboard-notice">
+            <Alert tone={notice.tone}>{notice.message}</Alert>
+          </div>
+        )}
 
         <CapacitySummary state={capacity} onRetry={refresh} />
 
@@ -158,7 +171,11 @@ export default function AdminDashboardPage() {
       </main>
 
       {generateOpen && (
-        <GenerateInvitationDialog onClose={() => setGenerateOpen(false)} onGenerated={handleGenerated} />
+        <GenerateInvitationDialog
+          onClose={() => setGenerateOpen(false)}
+          onGenerated={handleGenerated}
+          onOutcomeUncertain={refresh}
+        />
       )}
       {revokeTarget && (
         <RevokeInvitationDialog

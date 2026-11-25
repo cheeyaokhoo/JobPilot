@@ -2,6 +2,8 @@
 
 Reviewed: 2026-11-20 · Scope: working tree on `master` (uncommitted Phase 2 changes) · Mode: read-only
 
+> Historical review snapshot: its findings and example commands below describe the repository state on 2026-11-20 and are not current instructions. Phase 2D.3 addressed the Bootstrap secret/confirmation/recovery findings, login rate limiting, Admin lockout behavior, and unknown-email timing path. PostgreSQL SQLSTATE `40001` runtime handling remains deferred pending PostgreSQL verification. Use [current Admin operations instructions](security/admin-operations.md) for Bootstrap and Recovery.
+
 Checks actually run during this review:
 
 - `npx vitest run` (frontend): **5 files, 77 tests passed**

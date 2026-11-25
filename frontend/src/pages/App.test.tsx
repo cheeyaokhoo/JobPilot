@@ -157,6 +157,27 @@ describe('login', () => {
     expect(alert.textContent).toBe('Sign-in failed. Please try again.')
   })
 
+  it('explains a 429 rate-limit response, stays on Login and does not retry', async () => {
+    const mock = mockFetch({
+      'GET /api/v1/auth/me': unauthorized,
+      'GET /api/v1/security/csrf-token': csrf('t'),
+      // The backend rate limiter returns a bare 429 with no body.
+      'POST /api/v1/auth/login': () => new Response(null, { status: 429 }),
+    })
+    renderAt('/login')
+    await screen.findByRole('heading', { name: 'Sign in' })
+
+    fillLogin('person@example.test', 'secret')
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Too many sign-in attempts. Please wait a few minutes before trying again.',
+    )
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toHaveProperty('disabled', false)
+    expect(mock.callsTo('POST', '/api/v1/auth/login')).toHaveLength(1)
+    expect(mock.callsTo('GET', '/api/v1/auth/me')).toHaveLength(1)
+  })
+
   it('signs in, loads the current identity, and navigates to the app', async () => {
     const mock = mockFetch({
       'GET /api/v1/auth/me': [unauthorized, me],

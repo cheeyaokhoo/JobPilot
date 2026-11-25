@@ -6,7 +6,7 @@ public static class RoleProvisioner
 {
     public static async Task EnsureRolesAsync(RoleManager<IdentityRole> roleManager)
     {
-        foreach (var role in new[] { "Admin", "User" })
+        foreach (var role in new[] { RoleNames.Admin, RoleNames.User })
         {
             if (!await roleManager.RoleExistsAsync(role))
             {

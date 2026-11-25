@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { formatDateTime } from '../admin/format'
-import { parseExpiryDays } from '../admin/GenerateInvitationDialog'
+import { UNCERTAIN_OUTCOME_MESSAGE, parseExpiryDays } from '../admin/GenerateInvitationDialog'
+import { apiRequest } from '../services/api'
+import { isOpenedAsModal } from '../test/dialogPolyfill'
 import { csrf, currentUser, json, mockFetch, never, noContent, problem, type Handler } from '../test/fetchMock'
 import type { InvitationCapacity, InvitationSummary } from '../types/api'
 import App from './App'
@@ -283,11 +285,30 @@ describe('invitation list', () => {
 })
 
 describe('invitation generation', () => {
+  // fireEvent.click does not move focus, so focus the trigger first as a browser click would.
+  function clickTrigger(name = 'Generate invitation') {
+    const trigger = screen.getByRole('button', { name })
+    trigger.focus()
+    fireEvent.click(trigger)
+    return trigger
+  }
+
   async function openGenerateDialog() {
     await openDashboard()
     await waitForTable()
-    fireEvent.click(screen.getByRole('button', { name: 'Generate invitation' }))
+    clickTrigger()
     return screen.findByRole('dialog', { name: 'Generate invitation' })
+  }
+
+  /** Opens the dashboard, generates an invitation and returns the result dialog. */
+  async function generateCode(overrides: Record<string, Handler | Handler[]> = {}) {
+    adminRoutes({
+      [CREATE]: () => json(201, { id: 5, code: SECRET_CODE, expiresAt: '2026-11-27T10:00:00Z' }),
+      ...overrides,
+    })
+    const dialog = await openGenerateDialog()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Generate' }))
+    return screen.findByRole('dialog', { name: 'Invitation generated' })
   }
 
   it('generates with the backend default expiry, shows the one-time code and refreshes data', async () => {
@@ -382,55 +403,206 @@ describe('invitation generation', () => {
     expect(writeText).toHaveBeenCalledWith(SECRET_CODE)
   })
 
-  it('shows manual-copy guidance when the clipboard is unavailable', async () => {
-    adminRoutes({ [CREATE]: () => json(201, { id: 5, code: SECRET_CODE, expiresAt: '2026-11-27T10:00:00Z' }) })
-    const dialog = await openGenerateDialog()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Generate' }))
-    const result = await screen.findByRole('dialog', { name: 'Invitation generated' })
+  it('shows manual-copy guidance and selects the code when the clipboard is unavailable', async () => {
+    const result = await generateCode()
 
     fireEvent.click(within(result).getByRole('button', { name: 'Copy code' }))
 
-    expect(await within(result).findByText('Copy failed. Select the code and copy it manually.')).toBeTruthy()
+    expect(await within(result).findByText(/Copy failed\. The code is selected/)).toBeTruthy()
+    expect(within(result).queryByText('Code copied to clipboard.')).toBeNull()
+    expect(window.getSelection()?.toString()).toBe(SECRET_CODE)
   })
 
-  it('clears the code when the panel is dismissed and never shows it again', async () => {
-    adminRoutes({ [CREATE]: () => json(201, { id: 5, code: SECRET_CODE, expiresAt: '2026-11-27T10:00:00Z' }) })
-    const dialog = await openGenerateDialog()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Generate' }))
-    const result = await screen.findByRole('dialog', { name: 'Invitation generated' })
+  it('does not report success when the browser denies clipboard permission', async () => {
+    const writeText = vi.fn(() => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError')))
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const result = await generateCode()
+
+    fireEvent.click(within(result).getByRole('button', { name: 'Copy code' }))
+
+    expect(await within(result).findByText(/Copy failed/)).toBeTruthy()
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(within(result).queryByText('Code copied to clipboard.')).toBeNull()
+    expect(within(result).queryByRole('button', { name: 'Copied' })).toBeNull()
+    // Copying never closes the result view.
+    expect(within(result).getByTestId('invitation-code').textContent).toBe(SECRET_CODE)
+  })
+
+  it('opens the result as a modal, moves focus to Copy and describes the one-time rule', async () => {
+    const result = await generateCode()
+
+    expect(isOpenedAsModal(result as HTMLDialogElement)).toBe(true)
+    expect(document.activeElement).toBe(within(result).getByRole('button', { name: 'Copy code' }))
+    const descriptionId = result.getAttribute('aria-describedby')
+    expect(descriptionId && document.getElementById(descriptionId)?.textContent).toMatch(/shown only once/)
+    // The code can be reached with the keyboard for manual copying.
+    expect(within(result).getByRole('textbox', { name: 'Invitation code' }).getAttribute('tabindex')).toBe('0')
+  })
+
+  it('keeps the result view open when Escape is pressed', async () => {
+    const result = await generateCode()
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    fireEvent.keyDown(result, { key: 'Escape' })
+
+    expect(screen.getByRole('dialog', { name: 'Invitation generated' })).toBe(result)
+    expect(within(result).getByTestId('invitation-code').textContent).toBe(SECRET_CODE)
+  })
+
+  it('keeps the result view open when the backdrop is clicked', async () => {
+    const result = await generateCode()
+
+    // A click whose target is the <dialog> element itself is a backdrop click.
+    const mouseDownDefaultAllowed = fireEvent.mouseDown(result)
+    fireEvent.click(result)
+
+    expect(screen.getByRole('dialog', { name: 'Invitation generated' })).toBe(result)
+    expect(within(result).getByTestId('invitation-code').textContent).toBe(SECRET_CODE)
+    // The backdrop press does not steal focus from the Copy button.
+    expect(mouseDownDefaultAllowed).toBe(false)
+    expect(document.activeElement).toBe(within(result).getByRole('button', { name: 'Copy code' }))
+  })
+
+  it('prevents the browser from cancelling the result view natively', async () => {
+    const result = (await generateCode()) as HTMLDialogElement
+    const cancel = new Event('cancel', { cancelable: true })
+
+    fireEvent(result, cancel)
+
+    expect(cancel.defaultPrevented).toBe(true)
+    expect(result.open).toBe(true)
+    expect(within(result).getByTestId('invitation-code').textContent).toBe(SECRET_CODE)
+  })
+
+  it('warns before the page is unloaded while the code is shown', async () => {
+    const result = await generateCode()
+    const whileShown = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(whileShown)
+    expect(whileShown.defaultPrevented).toBe(true)
+
+    fireEvent.click(within(result).getByRole('button', { name: 'Done' }))
+
+    const afterDone = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(afterDone)
+    expect(afterDone.defaultPrevented).toBe(false)
+  })
+
+  it('Done clears the code, closes the dialog and returns focus to the trigger', async () => {
+    const result = await generateCode()
 
     fireEvent.click(within(result).getByRole('button', { name: 'Done' }))
 
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.body.textContent).not.toContain(SECRET_CODE)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Generate invitation' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Generate invitation' }))
     expect(await screen.findByRole('dialog', { name: 'Generate invitation' })).toBeTruthy()
     expect(document.body.textContent).not.toContain(SECRET_CODE)
   })
 
-  it('clears the code when the Escape key closes the panel', async () => {
+  it('discards the code when the dashboard unmounts', async () => {
     adminRoutes({ [CREATE]: () => json(201, { id: 5, code: SECRET_CODE, expiresAt: '2026-11-27T10:00:00Z' }) })
-    const dialog = await openGenerateDialog()
+    const view = renderAt('/admin')
+    await waitForTable()
+    fireEvent.click(screen.getByRole('button', { name: 'Generate invitation' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Generate invitation' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Generate' }))
     await screen.findByRole('dialog', { name: 'Invitation generated' })
 
-    fireEvent.keyDown(document, { key: 'Escape' })
+    view.unmount()
 
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.body.textContent).not.toContain(SECRET_CODE)
+    expect(localStorage.length).toBe(0)
+    expect(sessionStorage.length).toBe(0)
+    // Focus is left in a valid place, not on a detached element.
+    expect(document.activeElement === document.body || document.body.contains(document.activeElement)).toBe(true)
+  })
+
+  it('discards the code when the session ends while it is shown', async () => {
+    await generateCode({
+      'GET /api/v1/auth/me': [() => json(200, adminUser), () => problem(401, { title: 'Unauthorized' })],
+    })
+
+    // Any authenticated request that returns 401 signs the user out locally.
+    await act(async () => {
+      await apiRequest('/api/v1/auth/me').catch(() => undefined)
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy()
     expect(document.body.textContent).not.toContain(SECRET_CODE)
   })
 
-  it('clears the code when the user navigates away', async () => {
-    adminRoutes({ [CREATE]: () => json(201, { id: 5, code: SECRET_CODE, expiresAt: '2026-11-27T10:00:00Z' }) })
+  it('lets the initial form be cancelled with Cancel, Escape or the backdrop', async () => {
+    adminRoutes()
+    await openDashboard()
+    await waitForTable()
+
+    const trigger = clickTrigger()
+    let dialog = await screen.findByRole('dialog', { name: 'Generate invitation' })
+    expect(document.activeElement).toBe(within(dialog).getByLabelText('Expiry (days, optional)'))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+
+    clickTrigger()
+    dialog = await screen.findByRole('dialog', { name: 'Generate invitation' })
+    fireEvent.keyDown(within(dialog).getByLabelText('Expiry (days, optional)'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+
+    clickTrigger()
+    dialog = await screen.findByRole('dialog', { name: 'Generate invitation' })
+    fireEvent.mouseDown(dialog)
+    fireEvent.click(dialog)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('does not close the form with Escape while the request is in flight', async () => {
+    adminRoutes({ [CREATE]: never })
     const dialog = await openGenerateDialog()
+
     fireEvent.click(within(dialog).getByRole('button', { name: 'Generate' }))
-    await screen.findByRole('dialog', { name: 'Invitation generated' })
+    await within(dialog).findByRole('button', { name: 'Generating…' })
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    fireEvent.mouseDown(dialog)
+    fireEvent.click(dialog)
 
-    fireEvent.click(screen.getByRole('link', { name: 'Home' }))
+    expect(screen.getByRole('dialog', { name: 'Generate invitation' })).toBe(dialog)
+  })
 
-    expect(await screen.findByRole('heading', { name: "You're signed in" })).toBeTruthy()
-    expect(document.body.textContent).not.toContain(SECRET_CODE)
+  it('sends only one create request when the form is submitted twice before re-rendering', async () => {
+    const mock = adminRoutes({ [CREATE]: never })
+    const dialog = await openGenerateDialog()
+    const form = within(dialog).getByRole('form', { name: 'Generate invitation' })
+
+    // Both submit events are dispatched in one act(), before React re-renders and
+    // disables the button, so only the in-flight guard can stop the second one.
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    })
+    await waitFor(() => expect(mock.callsTo('POST', '/api/v1/invitations')).toHaveLength(1))
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(mock.callsTo('POST', '/api/v1/invitations')).toHaveLength(1)
+  })
+
+  it.each([
+    ['a lost response', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a gateway timeout', () => problem(504, { title: 'Gateway Timeout' })],
+  ])('warns that the outcome is uncertain after %s and refreshes the list without retrying', async (_, failure) => {
+    const mock = adminRoutes({ [CREATE]: failure as Handler })
+    const dialog = await openGenerateDialog()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Generate' }))
+
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(UNCERTAIN_OUTCOME_MESSAGE)
+    await waitFor(() => expect(mock.callsTo('GET', '/api/v1/invitations?page=1&pageSize=25')).toHaveLength(2))
+    expect(mock.callsTo('GET', '/api/v1/invitations/capacity')).toHaveLength(2)
+    expect(mock.callsTo('POST', '/api/v1/invitations')).toHaveLength(1)
   })
 })
 
@@ -449,7 +621,9 @@ describe('invitation revocation', () => {
   async function openRevokeDialog() {
     await openDashboard()
     await waitForTable()
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke invitation 4' }))
+    const trigger = screen.getByRole('button', { name: 'Revoke invitation 4' })
+    trigger.focus() // as a real click would
+    fireEvent.click(trigger)
     return screen.findByRole('dialog', { name: 'Revoke invitation #4?' })
   }
 
@@ -462,6 +636,7 @@ describe('invitation revocation', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(mock.callsTo('DELETE', '/api/v1/invitations/4')).toHaveLength(0)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Revoke invitation 4' }))
   })
 
   it('revokes with CSRF after confirmation and refreshes the list and capacity', async () => {
@@ -501,19 +676,63 @@ describe('invitation revocation', () => {
     await waitFor(() => expect(mock.callsTo('GET', '/api/v1/invitations?page=1&pageSize=25')).toHaveLength(2))
   })
 
-  it('prevents duplicate submissions while the request is in progress', async () => {
+  it('sends only one revoke request when confirmed twice before re-rendering', async () => {
     const mock = adminRoutes({ [DELETE_4]: never })
     const dialog = await openRevokeDialog()
     const confirm = within(dialog).getByRole('button', { name: 'Revoke invitation' })
 
-    fireEvent.click(confirm)
-    fireEvent.click(confirm)
+    // Both clicks happen in one act(), before the button is disabled, so only the
+    // in-flight guard can prevent the second request.
+    act(() => {
+      confirm.click()
+      confirm.click()
+    })
+    await waitFor(() => expect(mock.callsTo('DELETE', '/api/v1/invitations/4')).toHaveLength(1))
+    await act(async () => {
+      await Promise.resolve()
+    })
 
-    expect(await within(dialog).findByRole('button', { name: 'Revoking…' })).toHaveProperty('disabled', true)
-    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(mock.callsTo('DELETE', '/api/v1/invitations/4')).toHaveLength(1)
-    // Escape is ignored while the request is in flight.
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.getByRole('dialog', { name: 'Revoke invitation #4?' })).toBeTruthy()
+  })
+
+  it('cannot be dismissed with Escape or the backdrop while the request is in flight', async () => {
+    adminRoutes({ [DELETE_4]: never })
+    const dialog = await openRevokeDialog()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke invitation' }))
+    await within(dialog).findByRole('button', { name: 'Revoking…' })
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    fireEvent.mouseDown(dialog)
+    fireEvent.click(dialog)
+
+    expect(screen.getByRole('dialog', { name: 'Revoke invitation #4?' })).toBe(dialog)
+  })
+
+  it('keeps the dialog open with an inline error when revocation fails unexpectedly', async () => {
+    const mock = adminRoutes({ [DELETE_4]: [() => problem(500, { title: 'Server error' }), noContent] })
+    const dialog = await openRevokeDialog()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke invitation' }))
+
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      'The invitation could not be revoked. Please try again.',
+    )
+    const retry = within(dialog).getByRole('button', { name: 'Revoke invitation' })
+    expect(retry).toHaveProperty('disabled', false)
+
+    fireEvent.click(retry)
+    expect(await screen.findByText('Invitation #4 was revoked.')).toBeTruthy()
+    expect(mock.callsTo('DELETE', '/api/v1/invitations/4')).toHaveLength(2)
+  })
+
+  it('moves focus to the outcome message after the dialog closes', async () => {
+    adminRoutes({ [DELETE_4]: noContent })
+    const dialog = await openRevokeDialog()
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke invitation' }))
+
+    await screen.findByText('Invitation #4 was revoked.')
+    expect(document.activeElement).toBe(screen.getByTestId('dashboard-notice'))
   })
 })
