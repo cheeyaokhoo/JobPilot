@@ -39,6 +39,9 @@ export default function AppHeader() {
               <NavLink to="/" end className={navLinkClass}>
                 Home
               </NavLink>
+              <NavLink to="/search-profile" className={navLinkClass}>
+                Search profile
+              </NavLink>
               {isAdmin(user) && (
                 <NavLink to="/admin" className={navLinkClass}>
                   Admin

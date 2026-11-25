@@ -17,6 +17,182 @@ namespace JobPilot.Migrations.Sqlite.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchEmploymentType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SearchProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchProfileId", "Type")
+                        .IsUnique();
+
+                    b.ToTable("SearchEmploymentTypes", (string)null);
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchKeyword", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Keyword")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SearchProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchProfileId", "Keyword", "Type")
+                        .IsUnique();
+
+                    b.ToTable("SearchKeywords", (string)null);
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchLocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SearchProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchProfileId");
+
+                    b.ToTable("SearchLocations", (string)null);
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FieldOfStudy")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("HighestEducation")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<decimal?>("MaximumSalary")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("MinimumSalary")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SalaryCurrency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("MYR");
+
+                    b.Property<int>("SalaryPeriod")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("YearsOfExperience")
+                        .HasPrecision(4, 1)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("SearchProfiles", (string)null);
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchSkill", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SearchProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SkillName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchProfileId", "SkillName")
+                        .IsUnique();
+
+                    b.ToTable("SearchSkills", (string)null);
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchWorkArrangement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SearchProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchProfileId", "Type")
+                        .IsUnique();
+
+                    b.ToTable("SearchWorkArrangements", (string)null);
+                });
+
             modelBuilder.Entity("JobPilot.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
@@ -260,6 +436,60 @@ namespace JobPilot.Migrations.Sqlite.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchEmploymentType", b =>
+                {
+                    b.HasOne("JobPilot.Domain.SearchProfiles.SearchProfile", null)
+                        .WithMany("EmploymentTypes")
+                        .HasForeignKey("SearchProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchKeyword", b =>
+                {
+                    b.HasOne("JobPilot.Domain.SearchProfiles.SearchProfile", null)
+                        .WithMany("Keywords")
+                        .HasForeignKey("SearchProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchLocation", b =>
+                {
+                    b.HasOne("JobPilot.Domain.SearchProfiles.SearchProfile", null)
+                        .WithMany("Locations")
+                        .HasForeignKey("SearchProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchProfile", b =>
+                {
+                    b.HasOne("JobPilot.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchSkill", b =>
+                {
+                    b.HasOne("JobPilot.Domain.SearchProfiles.SearchProfile", null)
+                        .WithMany("Skills")
+                        .HasForeignKey("SearchProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchWorkArrangement", b =>
+                {
+                    b.HasOne("JobPilot.Domain.SearchProfiles.SearchProfile", null)
+                        .WithMany("WorkArrangements")
+                        .HasForeignKey("SearchProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("JobPilot.Infrastructure.Persistence.Invitation", b =>
                 {
                     b.HasOne("JobPilot.Infrastructure.Identity.ApplicationUser", null)
@@ -323,6 +553,19 @@ namespace JobPilot.Migrations.Sqlite.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchProfile", b =>
+                {
+                    b.Navigation("EmploymentTypes");
+
+                    b.Navigation("Keywords");
+
+                    b.Navigation("Locations");
+
+                    b.Navigation("Skills");
+
+                    b.Navigation("WorkArrangements");
                 });
 #pragma warning restore 612, 618
         }

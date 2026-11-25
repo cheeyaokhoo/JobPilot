@@ -5,6 +5,7 @@ import AdminDashboardPage from './AdminDashboardPage'
 import HomePage from './HomePage'
 import LoginPage from './LoginPage'
 import RegisterPage from './RegisterPage'
+import SearchProfilePage from './SearchProfilePage'
 
 export default function App() {
   return (
@@ -23,6 +24,7 @@ export function AppRoutes() {
       </Route>
       <Route element={<RequireAuth />}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/search-profile" element={<SearchProfilePage />} />
         <Route element={<RequireAdmin />}>
           <Route path="/admin" element={<AdminDashboardPage />} />
         </Route>

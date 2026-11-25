@@ -1,6 +1,7 @@
 using JobPilot.Infrastructure;
 using JobPilot.Infrastructure.Identity;
 using JobPilot.Infrastructure.Persistence;
+using JobPilot.Application.SearchProfiles;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
@@ -10,13 +11,16 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 using System.Data;
+using Microsoft.Data.Sqlite;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer((document, _, _) =>
@@ -89,6 +93,7 @@ builder.Services.Configure<IdentityOptions>(options =>
 });
 builder.Services.AddScoped<AdminBootstrapService>();
 builder.Services.AddScoped<AdminRecoveryService>();
+builder.Services.AddScoped<SearchProfileStore>();
 builder.Services.AddSingleton<DummyPasswordVerifier>();
 builder.Services.AddOptions<InvitationOptions>().BindConfiguration("Invitations").Validate(options => options.DefaultExpiryDays is > 0 and <= 30, "Invitation expiry must be 1 to 30 days.").ValidateOnStart();
 builder.Services.AddOptions<InvitationCapacityOptions>().BindConfiguration("InvitationCapacity").Validate(options => options.MaximumUsers is > 0 and <= 10, "MaximumUsers must be between 1 and 10.").ValidateOnStart();
@@ -214,6 +219,36 @@ if (app.Environment.IsDevelopment())
 }
 
 var platform = app.MapGroup("/api/v1").WithTags("Platform");
+var searchProfile = app.MapGroup("/api/v1/search-profile").WithTags("Search Profile").RequireAuthorization();
+searchProfile.MapGet("", async (System.Security.Claims.ClaimsPrincipal principal, UserManager<ApplicationUser> users, SearchProfileStore store, CancellationToken cancellationToken) =>
+{
+    var userId = users.GetUserId(principal)!;
+    var profile = await store.GetAsync(userId, cancellationToken);
+    return profile is null
+        ? Results.Problem(statusCode: 404, title: "Search profile not found.", extensions: new Dictionary<string, object?> { ["code"] = "SEARCH_PROFILE_NOT_FOUND" })
+        : Results.Ok(SearchProfileApi.ToSearchProfileResponse(profile));
+}).WithName("GetSearchProfile").WithSummary("Get the authenticated user's Search Profile").Produces<SearchProfileResponse>().ProducesProblem(401).ProducesProblem(404);
+searchProfile.MapPut("", async (SearchProfileRequest? request, System.Security.Claims.ClaimsPrincipal principal, UserManager<ApplicationUser> users, SearchProfileStore store, CancellationToken cancellationToken) =>
+{
+    if (request is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["request"] = ["A Search Profile request body is required."] });
+    var errors = SearchProfileApi.ValidateSearchProfile(request);
+    if (errors.Count > 0) return Results.ValidationProblem(errors);
+    try
+    {
+        var (profile, created) = await store.ReplaceAsync(users.GetUserId(principal)!, request, cancellationToken);
+        var response = SearchProfileApi.ToSearchProfileResponse(profile);
+        return created ? Results.Created("/api/v1/search-profile", response) : Results.Ok(response);
+    }
+    catch (DbUpdateException)
+    {
+        return Results.Problem(statusCode: 409, title: "A Search Profile conflict occurred.", extensions: new Dictionary<string, object?> { ["code"] = "SEARCH_PROFILE_CONFLICT" });
+    }
+    catch (SqliteException exception) when (exception.SqliteErrorCode is 5 or 6)
+    {
+        return Results.Problem(statusCode: 409, title: "A Search Profile conflict occurred.", extensions: new Dictionary<string, object?> { ["code"] = "SEARCH_PROFILE_CONFLICT" });
+    }
+}).WithName("ReplaceSearchProfile").WithSummary("Create or fully replace the authenticated user's Search Profile").WithDescription("Requires authentication and X-XSRF-TOKEN. Omitted child entries are removed; empty collections impose no future matching restriction.").Produces<SearchProfileResponse>(200).Produces<SearchProfileResponse>(201).ProducesValidationProblem().ProducesProblem(401).ProducesProblem(409);
+
 platform.MapGet("/health", () => Results.Ok(new { status = "ok" }))
     .WithName("GetHealth")
     .WithSummary("Check API availability")
@@ -476,6 +511,70 @@ public sealed record InvitationCapacity(int MaxUsers, int ActiveUsers, int Reser
 public sealed record InvitationPage(IReadOnlyList<InvitationDetails> Items, int Page, int PageSize, int TotalCount);
 public sealed record InvitationDetails(long Id, string Status, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RedeemedAt, string CreatedByUserId, string? RedeemedByUserId, string? RedeemedByEmail, DateTimeOffset? RevokedAt);
 public sealed record InvitationProjection(long Id, string CreatedByUserId, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RedeemedAt, string? RedeemedByUserId, string? RedeemedByEmail, bool IsRevoked, DateTimeOffset? RevokedAt);
+
+public static class SearchProfileApi
+{
+public static SearchProfileResponse ToSearchProfileResponse(JobPilot.Domain.SearchProfiles.SearchProfile profile) => new(
+    profile.Id, profile.IsEnabled, profile.MinimumSalary, profile.MaximumSalary, profile.SalaryCurrency, profile.SalaryPeriod,
+    profile.HighestEducation, profile.FieldOfStudy, profile.YearsOfExperience, profile.CreatedAt, profile.UpdatedAt,
+    profile.Keywords.Select(x => new SearchKeywordResponse(x.Keyword, x.Type)).ToArray(),
+    profile.Locations.Select(x => new SearchLocationResponse(x.CountryCode, x.State, x.City)).ToArray(),
+    profile.Skills.Select(x => x.SkillName).ToArray(), profile.EmploymentTypes.Select(x => x.Type).ToArray(), profile.WorkArrangements.Select(x => x.Type).ToArray());
+
+public static Dictionary<string, string[]> ValidateSearchProfile(SearchProfileRequest? request)
+{
+    var errors = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+    void Add(string field, string message) { if (!errors.TryGetValue(field, out var list)) errors[field] = list = []; list.Add(message); }
+    if (request is null)
+    {
+        Add("request", "A Search Profile request body is required.");
+        return errors.ToDictionary(x => x.Key, x => x.Value.ToArray(), StringComparer.Ordinal);
+    }
+    var prefs = request.JobPreferences;
+    var background = request.ProfessionalBackground;
+    if (prefs is null) Add("jobPreferences", "Job preferences are required.");
+    if (background is null) Add("professionalBackground", "Professional background is required.");
+    if (prefs is not null)
+    {
+        if (prefs.MinimumSalary < 0) Add("jobPreferences.minimumSalary", "Salary cannot be negative.");
+        if (prefs.MaximumSalary < 0) Add("jobPreferences.maximumSalary", "Salary cannot be negative.");
+        if (prefs.MinimumSalary.HasValue && prefs.MaximumSalary.HasValue && prefs.MinimumSalary > prefs.MaximumSalary) Add("jobPreferences.maximumSalary", "Maximum salary must be at least minimum salary.");
+        var currency = prefs.SalaryCurrency ?? "MYR";
+        if (!System.Text.RegularExpressions.Regex.IsMatch(currency, "^[A-Za-z]{3}$")) Add("jobPreferences.salaryCurrency", "Currency must be three letters.");
+        if (prefs.SalaryPeriod.HasValue && !Enum.IsDefined(prefs.SalaryPeriod.Value)) Add("jobPreferences.salaryPeriod", "Salary period is invalid.");
+        foreach (var value in prefs.EmploymentTypes ?? []) if (!Enum.IsDefined(value)) Add("jobPreferences.employmentTypes", "Employment type is invalid.");
+        foreach (var value in prefs.WorkArrangements ?? []) if (!Enum.IsDefined(value)) Add("jobPreferences.workArrangements", "Work arrangement is invalid.");
+    }
+    if (background is not null)
+    {
+        if (background.HighestEducation.HasValue && !Enum.IsDefined(background.HighestEducation.Value)) Add("professionalBackground.highestEducation", "Education value is invalid.");
+        if (background.FieldOfStudy?.Length > 120) Add("professionalBackground.fieldOfStudy", "Field of study cannot exceed 120 characters.");
+        if (background.YearsOfExperience is < 0 or > 60) Add("professionalBackground.yearsOfExperience", "Experience must be between 0 and 60.");
+        var skills = (background.Skills ?? []).Select(x => x?.Trim() ?? "").ToArray();
+        if (skills.Any(string.IsNullOrWhiteSpace)) Add("professionalBackground.skills", "Skills cannot be empty.");
+        if (skills.Any(x => x.Length > 80)) Add("professionalBackground.skills", "Skills cannot exceed 80 characters.");
+        if (skills.Where(x => x.Length > 0).GroupBy(x => x, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1)) Add("professionalBackground.skills", "Skills must be unique.");
+    }
+    if (request.Keywords?.Any(x => x is null) == true) Add("keywords", "Keywords cannot contain null entries.");
+    var keywords = (request.Keywords ?? []).Where(x => x is not null).Select(x => (Keyword: x.Keyword?.Trim() ?? "", x.Type)).ToArray();
+    if (keywords.Any(x => x.Keyword.Length == 0 || x.Keyword.Length > 100 || !Enum.IsDefined(x.Type))) Add("keywords", "Keywords must be 1 to 100 characters and use a valid type.");
+    if (keywords.Where(x => x.Keyword.Length > 0).GroupBy(x => x.Keyword, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1)) Add("keywords", "Keywords must be unique across Include and Exclude.");
+    if (request.Locations?.Any(x => x is null) == true) Add("locations", "Locations cannot contain null entries.");
+    var locations = (request.Locations ?? []).Where(x => x is not null).Select(x => (Country: x.CountryCode?.Trim().ToUpperInvariant() ?? "", State: x.State?.Trim() ?? "", City: x.City?.Trim() ?? "")).ToArray();
+    if (locations.Any(x => !IsIsoCountryCode(x.Country) || (x.State.Length == 0 && x.City.Length == 0) || x.State.Length > 120 || x.City.Length > 120)) Add("locations", "Each location needs a valid ISO alpha-2 country code and a state or city within field limits.");
+    if (locations.GroupBy(x => $"{x.Country}|{x.State}|{x.City}", StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1)) Add("locations", "Locations must be unique.");
+    if (prefs?.EmploymentTypes?.GroupBy(x => x).Any(g => g.Count() > 1) == true) Add("jobPreferences.employmentTypes", "Employment types must be unique.");
+    if (prefs?.WorkArrangements?.GroupBy(x => x).Any(g => g.Count() > 1) == true) Add("jobPreferences.workArrangements", "Work arrangements must be unique.");
+    return errors.ToDictionary(x => x.Key, x => x.Value.ToArray(), StringComparer.Ordinal);
+}
+
+private static bool IsIsoCountryCode(string value)
+{
+    if (!System.Text.RegularExpressions.Regex.IsMatch(value, "^[A-Z]{2}$")) return false;
+    try { _ = new System.Globalization.RegionInfo(value); return true; }
+    catch (ArgumentException) { return false; }
+}
+}
 
 public partial class Program
 {

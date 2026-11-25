@@ -1,0 +1,238 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using JobPilot.Application.SearchProfiles;
+using JobPilot.Domain.SearchProfiles;
+using JobPilot.Infrastructure.Identity;
+using JobPilot.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace JobPilot.Tests;
+
+public sealed class SearchProfileApiTests : IAsyncLifetime
+{
+    private readonly string _cs = $"Data Source=search-profile-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+    private SqliteConnection _keeper = null!;
+    private WebApplicationFactory<Program> _factory = null!;
+
+    public async Task InitializeAsync()
+    {
+        _keeper = new SqliteConnection(_cs);
+        await _keeper.OpenAsync();
+        var options = new DbContextOptionsBuilder<JobPilotDbContext>().UseSqlite(_cs, x => x.MigrationsAssembly("JobPilot.Migrations.Sqlite")).Options;
+        await using (var db = new JobPilotDbContext(options)) await db.Database.MigrateAsync();
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Database:Provider", "Sqlite");
+            builder.UseSetting("ConnectionStrings:Default", _cs);
+            builder.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Database:Provider"] = "Sqlite", ["ConnectionStrings:Default"] = _cs
+            }));
+        });
+        using var scope = _factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+        await RoleProvisioner.EnsureRolesAsync(roles);
+        foreach (var email in new[] { "profile-a@example.test", "profile-b@example.test" })
+        {
+            var user = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = true };
+            Assert.True((await users.CreateAsync(user, "Profile!Password123")).Succeeded);
+            Assert.True((await users.AddToRoleAsync(user, RoleNames.User)).Succeeded);
+        }
+    }
+
+    public async Task DisposeAsync()
+    {
+        _factory.Dispose();
+        await _keeper.DisposeAsync();
+        SqliteConnection.ClearAllPools();
+    }
+
+    [Fact]
+    public async Task SQLiteMigrationCreatesExactlySixSearchProfileTablesAndUniqueOwnerIndex()
+    {
+        await using var connection = new SqliteConnection(_cs);
+        await connection.OpenAsync();
+        await using var tablesCommand = connection.CreateCommand();
+        tablesCommand.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'Search%' ORDER BY name";
+        var tables = new List<string>();
+        await using (var reader = await tablesCommand.ExecuteReaderAsync())
+            while (await reader.ReadAsync()) tables.Add(reader.GetString(0));
+        Assert.Equal(new[] { "SearchEmploymentTypes", "SearchKeywords", "SearchLocations", "SearchProfiles", "SearchSkills", "SearchWorkArrangements" }, tables);
+
+        await using var indexCommand = connection.CreateCommand();
+        indexCommand.CommandText = "PRAGMA index_list('SearchProfiles')";
+        await using var indexes = await indexCommand.ExecuteReaderAsync();
+        var uniqueOwnerIndexFound = false;
+        while (await indexes.ReadAsync())
+            if (indexes.GetInt64(2) == 1 && indexes.GetString(1).Contains("UserId", StringComparison.Ordinal)) uniqueOwnerIndexFound = true;
+        Assert.True(uniqueOwnerIndexFound);
+    }
+
+    [Fact]
+    public async Task SearchProfileIsPrivateAndPutCreatesThenFullyReplaces()
+    {
+        using var anonymous = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/v1/search-profile")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PutAsJsonAsync("/api/v1/search-profile", ValidRequest())).StatusCode);
+
+        using var userA = _factory.CreateClient();
+        using var userB = _factory.CreateClient();
+        await LoginAsync(userA, "profile-a@example.test");
+        await LoginAsync(userB, "profile-b@example.test");
+        Assert.Equal(HttpStatusCode.NotFound, (await userA.GetAsync("/api/v1/search-profile")).StatusCode);
+        var create = await userA.SendAsync(Request(ValidRequest(), await CsrfAsync(userA)));
+        Assert.True(create.StatusCode == HttpStatusCode.Created, await create.Content.ReadAsStringAsync());
+        using var created = JsonDocument.Parse(await create.Content.ReadAsStringAsync());
+        var userAProfileId = created.RootElement.GetProperty("id").GetGuid();
+        Assert.Equal(2, created.RootElement.GetProperty("keywords").GetArrayLength());
+        Assert.Equal(1, created.RootElement.GetProperty("locations").GetArrayLength());
+        Assert.Equal(2, created.RootElement.GetProperty("skills").GetArrayLength());
+        Assert.Equal(2, created.RootElement.GetProperty("employmentTypes").GetArrayLength());
+        Assert.Equal(2, created.RootElement.GetProperty("workArrangements").GetArrayLength());
+        Assert.Equal(HttpStatusCode.NotFound, (await userB.GetAsync("/api/v1/search-profile")).StatusCode);
+        var forgedOwnerPayload = JsonSerializer.SerializeToNode(ValidRequest())!.AsObject();
+        forgedOwnerPayload["userId"] = "profile-a@example.test";
+        using var userBCreate = await userB.SendAsync(Request(forgedOwnerPayload, await CsrfAsync(userB)));
+        Assert.Equal(HttpStatusCode.Created, userBCreate.StatusCode);
+        using var userBProfile = JsonDocument.Parse(await userBCreate.Content.ReadAsStringAsync());
+        Assert.NotEqual(userAProfileId, userBProfile.RootElement.GetProperty("id").GetGuid());
+
+        var replaced = await userA.SendAsync(Request(ValidRequest() with { Keywords = [], Locations = [], ProfessionalBackground = ValidRequest().ProfessionalBackground! with { Skills = [] }, JobPreferences = ValidRequest().JobPreferences! with { EmploymentTypes = [], WorkArrangements = [] } }, await CsrfAsync(userA)));
+        Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
+        using var saved = JsonDocument.Parse(await replaced.Content.ReadAsStringAsync());
+        foreach (var name in new[] { "keywords", "locations", "skills", "employmentTypes", "workArrangements" })
+            Assert.Equal(0, saved.RootElement.GetProperty(name).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task InvalidPutDoesNotChangeExistingProfileAndCsrfIsRequired()
+    {
+        using var client = _factory.CreateClient();
+        await LoginAsync(client, "profile-a@example.test");
+        var csrf = await CsrfAsync(client);
+        using var withoutCsrf = await client.PutAsJsonAsync("/api/v1/search-profile", ValidRequest());
+        Assert.Equal(HttpStatusCode.BadRequest, withoutCsrf.StatusCode);
+        using var create = await client.SendAsync(Request(ValidRequest(), csrf));
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var invalid = ValidRequest() with { JobPreferences = ValidRequest().JobPreferences! with { MinimumSalary = -1 }, Keywords = [new("same", KeywordType.Include), new(" SAME ", KeywordType.Exclude)] };
+        using var rejected = await client.SendAsync(Request(invalid, csrf));
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        using var unchanged = JsonDocument.Parse(await (await client.GetAsync("/api/v1/search-profile")).Content.ReadAsStringAsync());
+        Assert.Equal(3000, unchanged.RootElement.GetProperty("minimumSalary").GetDecimal());
+        Assert.Equal(2, unchanged.RootElement.GetProperty("keywords").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task InvalidEnumsLocationsAndDuplicateSkillsAreRejected()
+    {
+        using var client = _factory.CreateClient();
+        await LoginAsync(client, "profile-a@example.test");
+        var csrf = await CsrfAsync(client);
+        var valid = ValidRequest();
+
+        var invalidEnum = valid with { JobPreferences = valid.JobPreferences! with { EmploymentTypes = [(EmploymentType)999] } };
+        using var enumResponse = await client.SendAsync(Request(invalidEnum, csrf));
+        Assert.Equal(HttpStatusCode.BadRequest, enumResponse.StatusCode);
+
+        var invalidLocation = valid with { Locations = [new("ZZ", "", "")] };
+        using var locationResponse = await client.SendAsync(Request(invalidLocation, csrf));
+        Assert.Equal(HttpStatusCode.BadRequest, locationResponse.StatusCode);
+
+        var duplicateSkills = valid with { ProfessionalBackground = valid.ProfessionalBackground! with { Skills = ["C#", " c# "] } };
+        using var skillsResponse = await client.SendAsync(Request(duplicateSkills, csrf));
+        Assert.Equal(HttpStatusCode.BadRequest, skillsResponse.StatusCode);
+
+        var duplicateLocations = valid with { Locations = [new("MY", "Selangor", "Petaling Jaya"), new("my", " selangor ", "petaling jaya")] };
+        using var duplicateLocationsResponse = await client.SendAsync(Request(duplicateLocations, csrf));
+        Assert.Equal(HttpStatusCode.BadRequest, duplicateLocationsResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task NullEntriesInChildCollectionsReturnValidationErrors()
+    {
+        using var client = _factory.CreateClient();
+        await LoginAsync(client, "profile-a@example.test");
+        var valid = ValidRequest();
+        var request = valid with
+        {
+            Keywords = [null!],
+            Locations = [null!]
+        };
+
+        using var response = await client.SendAsync(Request(request, await CsrfAsync(client)));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task ConcurrentFirstPutCreatesAtMostOneProfile()
+    {
+        using var clientA = _factory.CreateClient();
+        using var clientB = _factory.CreateClient();
+        await LoginAsync(clientA, "profile-a@example.test");
+        await LoginAsync(clientB, "profile-a@example.test");
+        var requestA = Request(ValidRequest(), await CsrfAsync(clientA));
+        var requestB = Request(ValidRequest(), await CsrfAsync(clientB));
+
+        var responses = await Task.WhenAll(clientA.SendAsync(requestA), clientB.SendAsync(requestB));
+        try
+        {
+            Assert.All(responses, response => Assert.Contains(response.StatusCode, new[] { HttpStatusCode.Created, HttpStatusCode.OK, HttpStatusCode.Conflict }));
+            Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
+        }
+        finally
+        {
+            foreach (var response in responses) response.Dispose();
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<JobPilotDbContext>();
+        var user = await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByEmailAsync("profile-a@example.test");
+        Assert.NotNull(user);
+        Assert.Equal(1, await db.SearchProfiles.CountAsync(profile => profile.UserId == user.Id));
+    }
+
+    [Fact]
+    public async Task OpenApiDocumentsSearchProfileAuthenticationCsrfAndResponses()
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.GetAsync("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var path = document.RootElement.GetProperty("paths").GetProperty("/api/v1/search-profile");
+        var get = path.GetProperty("get");
+        Assert.Contains(get.GetProperty("security").EnumerateArray(), requirement => requirement.TryGetProperty("CookieAuth", out _));
+        Assert.True(get.GetProperty("responses").TryGetProperty("404", out _));
+        var put = path.GetProperty("put");
+        Assert.Contains(put.GetProperty("parameters").EnumerateArray(), parameter => parameter.GetProperty("name").GetString() == "X-XSRF-TOKEN");
+        var statuses = put.GetProperty("responses");
+        Assert.True(statuses.TryGetProperty("200", out _));
+        Assert.True(statuses.TryGetProperty("201", out _));
+        Assert.True(statuses.TryGetProperty("400", out _));
+        Assert.True(statuses.TryGetProperty("401", out _));
+        Assert.True(statuses.TryGetProperty("409", out _));
+    }
+
+    private async Task LoginAsync(HttpClient client, string email)
+    {
+        var csrf = await CsrfAsync(client);
+        using var login = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login") { Content = JsonContent.Create(new { email, password = "Profile!Password123" }) };
+        login.Headers.Add("X-XSRF-TOKEN", csrf);
+        using var response = await client.SendAsync(login);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+    private static async Task<string> CsrfAsync(HttpClient client) => (await client.GetFromJsonAsync<Token>("/api/v1/security/csrf-token"))!.RequestToken;
+    private static HttpRequestMessage Request(object body, string token) { var r = new HttpRequestMessage(HttpMethod.Put, "/api/v1/search-profile") { Content = JsonContent.Create(body) }; r.Headers.Add("X-XSRF-TOKEN", token); return r; }
+    private static SearchProfileRequest ValidRequest() => new(true, new(3000, 5000, "MYR", SalaryPeriod.Monthly, [EmploymentType.FullTime, EmploymentType.Contract], [WorkArrangement.Hybrid, WorkArrangement.Remote]), [new("C#", KeywordType.Include), new("Sales", KeywordType.Exclude)], [new("my", " Selangor ", "Petaling Jaya")], new(HighestEducation.Bachelor, "Computer Science", 2, ["C#", "SQL"]));
+    private sealed record Token(string RequestToken);
+}

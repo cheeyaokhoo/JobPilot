@@ -88,3 +88,68 @@ export interface CreatedInvitation {
   code: string
   expiresAt: string
 }
+
+// ---- Search Profile (authenticated User data) -------------------------------
+// Mirrors docs/api/api-contract-guidelines.md (Search Profile). Enums are sent
+// and received as their backend names. Requests never carry a UserId: the
+// backend derives ownership from the authenticated principal.
+
+export type SalaryPeriod = 'Monthly' | 'Annual'
+export type HighestEducation = 'Secondary' | 'Diploma' | 'Bachelor' | 'Master' | 'Doctorate' | 'Other'
+export type KeywordType = 'Include' | 'Exclude'
+export type EmploymentType = 'FullTime' | 'PartTime' | 'Contract' | 'Internship' | 'Temporary' | 'Freelance'
+export type WorkArrangement = 'OnSite' | 'Hybrid' | 'Remote'
+
+export interface SearchKeyword {
+  keyword: string
+  type: KeywordType
+}
+
+export interface SearchLocation {
+  countryCode: string
+  state: string | null
+  city: string | null
+}
+
+// GET /api/v1/search-profile -> 200 (404 with code SEARCH_PROFILE_NOT_FOUND when absent)
+// PUT /api/v1/search-profile -> 201 (created) or 200 (replaced)
+export interface SearchProfile {
+  id: string
+  isEnabled: boolean
+  minimumSalary: number | null
+  maximumSalary: number | null
+  salaryCurrency: string
+  salaryPeriod: SalaryPeriod
+  highestEducation: HighestEducation | null
+  fieldOfStudy: string | null
+  yearsOfExperience: number | null
+  createdAt: string
+  updatedAt: string
+  keywords: SearchKeyword[]
+  locations: SearchLocation[]
+  skills: string[]
+  employmentTypes: EmploymentType[]
+  workArrangements: WorkArrangement[]
+}
+
+// PUT /api/v1/search-profile body. Full replacement: omitted or empty
+// collections clear that category (no restriction for future matching).
+export interface SearchProfileRequest {
+  isEnabled: boolean
+  jobPreferences: {
+    minimumSalary: number | null
+    maximumSalary: number | null
+    salaryCurrency: string
+    salaryPeriod: SalaryPeriod
+    employmentTypes: EmploymentType[]
+    workArrangements: WorkArrangement[]
+  }
+  keywords: SearchKeyword[]
+  locations: SearchLocation[]
+  professionalBackground: {
+    highestEducation: HighestEducation | null
+    fieldOfStudy: string | null
+    yearsOfExperience: number | null
+    skills: string[]
+  }
+}

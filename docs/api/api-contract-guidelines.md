@@ -49,8 +49,16 @@ Phase 2 identity routes currently implemented:
 - `GET /api/v1/invitations` and `GET /api/v1/invitations/{id}` require the Admin role and return safe invitation metadata without codes or verifiers.
 - `GET /api/v1/invitations/capacity` requires the Admin role and returns the configured user limit, active Users, active reservations, and remaining slots.
 - `DELETE /api/v1/invitations/{id}` requires the Admin role and CSRF token. It returns `204` only for an unused, unexpired invitation and `404` otherwise.
+- `GET /api/v1/search-profile` requires authentication and returns only the current user's complete Search Profile; an absent profile returns `404` with code `SEARCH_PROFILE_NOT_FOUND`.
+- `PUT /api/v1/search-profile` requires authentication and `X-XSRF-TOKEN`. It creates the current user's profile (`201`) or fully replaces it (`200`), including all child collections. Validation failures return `400`; concurrent creation conflicts return `409`.
 
 See [Phase 2 Authentication and Invitation Contract](phase-2-authentication-frontend-contract.md) for request/response fields, cookie and CORS behavior, CSRF setup, validation failures, capacity responses, and authorization statuses.
+
+Search Profile requests omit ownership identifiers. The server derives `UserId` from the authenticated principal. PUT fully replaces all editable scalar fields and child collections; an omitted or empty collection clears that category. Empty optional collections mean no restriction for future matching. Matching itself is out of scope.
+
+The Search Profile PUT body contains `isEnabled`, `jobPreferences` (`minimumSalary`, `maximumSalary`, `salaryCurrency`, `salaryPeriod`, `employmentTypes`, `workArrangements`), `keywords` (`keyword`, `type`), `locations` (`countryCode`, `state`, `city`), and `professionalBackground` (`highestEducation`, `fieldOfStudy`, `yearsOfExperience`, `skills`). `jobPreferences` and `professionalBackground` are required objects; collections may be omitted or empty to clear them. Defaults are enabled, `MYR`, and `Monthly`. Salary values cannot be negative and minimum cannot exceed maximum; currency is a three-letter code; education and enum values must be supported. Keywords and skills are trimmed and case-insensitively unique; include/exclude keywords cannot overlap. Locations require a valid ISO alpha-2 country and state or city and are unique after trimming/case normalization. Experience is 0–60 years. Empty collections are no-restriction values for future matching.
+
+See [Phase 2E.2 Search Profile Frontend Integration](phase-2e-search-profile-frontend.md) for how the frontend consumes this contract, the UI-enforced MYR and Malaysia-only decisions, and known deferred backend gaps.
 
 ## Versioning and change control
 

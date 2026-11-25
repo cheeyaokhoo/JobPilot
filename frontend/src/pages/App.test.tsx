@@ -7,6 +7,8 @@ import App from './App'
 
 const unauthorized = () => problem(401, { title: 'Unauthorized' })
 const me = () => json(200, currentUser)
+// The Home page loads the Search Profile status card; these tests do not exercise it.
+const profileStatus = { 'GET /api/v1/search-profile': never }
 
 function renderAt(path: string) {
   return render(
@@ -52,7 +54,7 @@ describe('authentication state and routing', () => {
   })
 
   it('restores an authenticated session (e.g. after refresh) and allows access', async () => {
-    mockFetch({ 'GET /api/v1/auth/me': me })
+    mockFetch({ 'GET /api/v1/auth/me': me, ...profileStatus })
 
     renderAt('/')
 
@@ -61,7 +63,7 @@ describe('authentication state and routing', () => {
   })
 
   it('sends authenticated users away from Login', async () => {
-    mockFetch({ 'GET /api/v1/auth/me': me })
+    mockFetch({ 'GET /api/v1/auth/me': me, ...profileStatus })
 
     renderAt('/login')
 
@@ -77,7 +79,7 @@ describe('authentication state and routing', () => {
   })
 
   it('signs out locally and asks to sign in again when an authenticated request returns 401', async () => {
-    mockFetch({ 'GET /api/v1/auth/me': [me, unauthorized] })
+    mockFetch({ 'GET /api/v1/auth/me': [me, unauthorized], ...profileStatus })
     renderAt('/')
     await screen.findByRole('heading', { name: "You're signed in" })
 
@@ -181,6 +183,7 @@ describe('login', () => {
   it('signs in, loads the current identity, and navigates to the app', async () => {
     const mock = mockFetch({
       'GET /api/v1/auth/me': [unauthorized, me],
+      ...profileStatus,
       'GET /api/v1/security/csrf-token': csrf('anon-token'),
       'POST /api/v1/auth/login': noContent,
     })
@@ -203,6 +206,7 @@ describe('logout', () => {
   it('posts logout with a CSRF token for the signed-in identity and returns to Login', async () => {
     const mock = mockFetch({
       'GET /api/v1/auth/me': [unauthorized, me],
+      ...profileStatus,
       'GET /api/v1/security/csrf-token': [csrf('anon-token'), csrf('auth-token')],
       'POST /api/v1/auth/login': noContent,
       'POST /api/v1/auth/logout': noContent,
@@ -225,6 +229,7 @@ describe('logout', () => {
   it('treats 401 from logout as already signed out', async () => {
     mockFetch({
       'GET /api/v1/auth/me': me,
+      ...profileStatus,
       'GET /api/v1/security/csrf-token': csrf('t'),
       'POST /api/v1/auth/logout': unauthorized,
     })
@@ -239,6 +244,7 @@ describe('logout', () => {
   it('keeps the user signed in and shows an error when logout fails', async () => {
     mockFetch({
       'GET /api/v1/auth/me': me,
+      ...profileStatus,
       'GET /api/v1/security/csrf-token': csrf('t'),
       'POST /api/v1/auth/logout': () => problem(500, { title: 'Server error' }),
     })

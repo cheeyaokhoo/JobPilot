@@ -19,26 +19,27 @@ The initial scale discussed is **2–10 users**, with an administrator inviting 
 - First-Admin access is established only by a server-side Bootstrap command using an interactively confirmed password of at least 12 characters; authorized host and database access are the trust boundary. A separate server-side Recovery command can reset an existing Admin but cannot create or promote accounts. Neither operation has an HTTP endpoint.
 - Login uses a configurable per-peer-IP limit (20 attempts per 300 seconds by default), generic failure responses, and dummy password verification for unknown email. Identity lockout remains enabled for Users; Admin password failures do not increment the Admin lockout counter.
 - Invitation registration requires email, password, and code. Codes use at least 256 bits of randomness, store only a SHA-256 verifier, expire after seven days by default, and are single-use; Admins issue or revoke them, and registration assigns the User role server-side while consuming the invitation atomically with account creation.
+- Phase 2E.1 Search Profiles are User-owned, one per authenticated user, and contain job preferences, keywords, locations, professional background, skills, employment types, and work arrangements. The API uses full replacement and derives ownership from the Identity principal.
 - Database provider baseline: SQLite for development and PostgreSQL for production. EF Core is the ORM.
 - API style: REST over JSON. OpenAPI is the interface contract and Swagger UI is used for interactive development documentation. Frontend and backend changes should agree on the contract.
 - Keep the initial system a modular monolith. Do not introduce microservices, Kubernetes, Redis, or other infrastructure without a demonstrated need.
 - The daily digest is scheduled for **08:00**. It must publish on schedule even if commute calculations are unfinished. A pending commute result is shown as **“Calculating”** while background work continues.
-- The current Phase 1 foundation is in place. It contains the solution structure, provider selection, Identity service registration, cookie/anti-forgery preparation, health and CSRF endpoints, development OpenAPI/Swagger, and a minimal React shell. It does not yet contain the business features described here.
+- Phase 1 established the solution structure, provider selection, Identity registration, cookie/anti-forgery support, health and CSRF endpoints, development OpenAPI/Swagger, and a minimal React shell. Phase 2 has added backend authentication/invitations and the private Search Profile API. The shared job catalogue, matching, commute, digest, and company research features remain unimplemented.
 
 ### Proposed design (not frozen)
 
 - Treat the database as one deployment initially, with explicit logical ownership boundaries: **Global** records are shared and **User** records belong to exactly one authenticated user. This is a proposal to keep the first release simple, not a decision to use one physical database forever.
 - Derive the acting `UserId` from the authenticated server-side principal. Never accept a client-supplied owner ID as authority. Apply ownership filters in application use cases and verify them with cross-user tests.
 - Keep job-source collection, matching, commute calculations, digest generation, and company research in background services or hosted workers when those phases are reached. Do not make the React client call external providers directly or expose provider credentials there.
-- Define provider-aware EF Core migrations and verify SQLite and PostgreSQL compatibility rather than assuming migrations generated for one provider work unchanged on the other. PostgreSQL migration application and serializable concurrency behavior remain deployment-readiness items.
+- Apply provider-aware EF Core migrations through the controlled deployment process and verify SQLite and PostgreSQL compatibility rather than assuming migrations generated for one provider work unchanged on the other. PostgreSQL migration application and serializable concurrency behavior remain deployment-readiness items.
 - Use the proposal for product intent, the solution architecture for technical boundaries, and the runtime OpenAPI document for the implemented API contract. Keep each document aligned as decisions change.
 
 ### Pending decisions
 
 - Exact initial job sources, geographic coverage, collection permissions/terms, deduplication rules, and refresh cadence.
-- Whether development/production schemas use separate migration sets or another provider-aware migration strategy; how schema changes are applied during deployment.
+- The controlled deployment sequence, rollback procedure, and PostgreSQL verification timing for the existing separate SQLite and PostgreSQL migration sets.
 - Trusted reverse-proxy addresses and production deployment topology.
-- Whether users can self-edit profiles/preferences, and which profile fields are required.
+- Whether additional self-editable profile fields should be introduced beyond the confirmed Search Profile contract.
 - Exact discovery/collection automation schedule, timezone, retry/backoff, source quotas, and operational alerting.
 - Digest contents, inclusion window, weekend/holiday behavior, delivery channel, personalization, and handling of jobs already seen or dismissed.
 - Commute origin model (home address, saved locations, or another choice), transport modes, provider, privacy/retention policy, and refresh triggers. The product rule for unfinished calculations is confirmed; the calculation design is not.

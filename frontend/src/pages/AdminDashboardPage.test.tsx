@@ -59,6 +59,8 @@ function adminRoutes(overrides: Record<string, Handler | Handler[]> = {}) {
     [CAPACITY]: () => json(200, capacity()),
     [LIST_PAGE_1]: page(allStatuses),
     [CSRF]: csrf('admin-token'),
+    // Home page Search Profile status card; not exercised by these tests.
+    'GET /api/v1/search-profile': never,
     ...overrides,
   })
 }
@@ -107,7 +109,7 @@ describe('admin authorization', () => {
   })
 
   it('does not show the Admin link to normal users on the home page', async () => {
-    mockFetch({ 'GET /api/v1/auth/me': () => json(200, currentUser) })
+    mockFetch({ 'GET /api/v1/auth/me': () => json(200, currentUser), 'GET /api/v1/search-profile': never })
 
     renderAt('/')
 

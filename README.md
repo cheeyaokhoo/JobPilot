@@ -1,6 +1,6 @@
 # JobPilot
 
-JobPilot is a small, multi-user job-intelligence platform foundation. Shared job listings and isolated personal data are planned for later phases; this phase establishes the frontend/backend boundary and development architecture.
+JobPilot is a small, multi-user job-intelligence platform foundation. Shared job listings and most personal job workflows are planned for later phases; the current backend includes the identity foundation and private Search Profile API.
 
 ## Technology
 
@@ -58,6 +58,8 @@ Phase 2D.2 adds the Admin dashboard at `/admin`. It is shown only when `/auth/me
 Phase 2D.3 hardens the frontend dialogs. `Modal` uses the native `<dialog>` element with `showModal()`, so the rest of the page is inert while a dialog is open; focus moves into the dialog, Tab/Shift+Tab wrap inside it, Escape is handled only by the topmost dialog, and focus returns to the opener on close. The generated-invitation result view can be closed only with **Done** (not Escape or a backdrop click), warns before a page reload while the code is shown, and selects the code for manual copying when the Clipboard API is unavailable or denied. If a create request fails without a clear outcome (lost response or 5xx), the Admin is told to check the invitation list before trying again; the request is never retried automatically.
 
 Phase 2D.3 adds backend security hardening. See [Admin operations](docs/security/admin-operations.md) for first-Admin Bootstrap and Recovery commands, password rules, login limiting, trusted proxy requirements, session invalidation timing, and the remaining PostgreSQL verification task. Frontend Phase 2D.3 hardening is separate; Phase 2 remains incomplete until that work and PostgreSQL deployment checks are complete.
+
+Phase 2E.1 adds the authenticated Search Profile API (`GET` and full-replacement `PUT` at `/api/v1/search-profile`) with one profile per user and five child collections. SQLite migration application was verified against a new disposable database; PostgreSQL migration generation and model snapshot checks passed, but PostgreSQL migration application was not executed and remains unverified. Migrations are applied explicitly; API startup does not create or update the schema. Phase 2 remains **INCOMPLETE** until remaining frontend and PostgreSQL deployment-readiness work is complete.
 
 ## Project documents
 

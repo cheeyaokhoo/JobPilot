@@ -22,6 +22,182 @@ namespace JobPilot.Migrations.PostgreSql.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchEmploymentType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SearchProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchProfileId", "Type")
+                        .IsUnique();
+
+                    b.ToTable("SearchEmploymentTypes", (string)null);
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchKeyword", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Keyword")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("SearchProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchProfileId", "Keyword", "Type")
+                        .IsUnique();
+
+                    b.ToTable("SearchKeywords", (string)null);
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchLocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<Guid>("SearchProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("State")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchProfileId");
+
+                    b.ToTable("SearchLocations", (string)null);
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FieldOfStudy")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int?>("HighestEducation")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<decimal?>("MaximumSalary")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal?>("MinimumSalary")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("SalaryCurrency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("MYR");
+
+                    b.Property<int>("SalaryPeriod")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal?>("YearsOfExperience")
+                        .HasPrecision(4, 1)
+                        .HasColumnType("numeric(4,1)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("SearchProfiles", (string)null);
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchSkill", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SearchProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SkillName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchProfileId", "SkillName")
+                        .IsUnique();
+
+                    b.ToTable("SearchSkills", (string)null);
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchWorkArrangement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SearchProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SearchProfileId", "Type")
+                        .IsUnique();
+
+                    b.ToTable("SearchWorkArrangements", (string)null);
+                });
+
             modelBuilder.Entity("JobPilot.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
@@ -271,6 +447,60 @@ namespace JobPilot.Migrations.PostgreSql.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchEmploymentType", b =>
+                {
+                    b.HasOne("JobPilot.Domain.SearchProfiles.SearchProfile", null)
+                        .WithMany("EmploymentTypes")
+                        .HasForeignKey("SearchProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchKeyword", b =>
+                {
+                    b.HasOne("JobPilot.Domain.SearchProfiles.SearchProfile", null)
+                        .WithMany("Keywords")
+                        .HasForeignKey("SearchProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchLocation", b =>
+                {
+                    b.HasOne("JobPilot.Domain.SearchProfiles.SearchProfile", null)
+                        .WithMany("Locations")
+                        .HasForeignKey("SearchProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchProfile", b =>
+                {
+                    b.HasOne("JobPilot.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchSkill", b =>
+                {
+                    b.HasOne("JobPilot.Domain.SearchProfiles.SearchProfile", null)
+                        .WithMany("Skills")
+                        .HasForeignKey("SearchProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchWorkArrangement", b =>
+                {
+                    b.HasOne("JobPilot.Domain.SearchProfiles.SearchProfile", null)
+                        .WithMany("WorkArrangements")
+                        .HasForeignKey("SearchProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("JobPilot.Infrastructure.Persistence.Invitation", b =>
                 {
                     b.HasOne("JobPilot.Infrastructure.Identity.ApplicationUser", null)
@@ -334,6 +564,19 @@ namespace JobPilot.Migrations.PostgreSql.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchProfile", b =>
+                {
+                    b.Navigation("EmploymentTypes");
+
+                    b.Navigation("Keywords");
+
+                    b.Navigation("Locations");
+
+                    b.Navigation("Skills");
+
+                    b.Navigation("WorkArrangements");
                 });
 #pragma warning restore 612, 618
         }

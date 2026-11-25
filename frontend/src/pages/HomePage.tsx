@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { isAdmin } from '../auth/roles'
 import AppHeader from '../components/AppHeader'
+import SearchProfileStatusCard from '../searchProfile/SearchProfileStatusCard'
 
 // Minimal authenticated placeholder. The job dashboard is a later phase.
 export default function HomePage() {
@@ -11,7 +12,7 @@ export default function HomePage() {
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <AppHeader />
 
-      <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6">
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <h1 className="text-2xl font-semibold tracking-tight">You're signed in</h1>
           <p className="mt-3 max-w-xl leading-7 text-slate-600">
@@ -31,6 +32,8 @@ export default function HomePage() {
             </Link>
           )}
         </section>
+
+        <SearchProfileStatusCard />
       </main>
     </div>
   )
