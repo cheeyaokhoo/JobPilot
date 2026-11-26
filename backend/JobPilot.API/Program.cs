@@ -516,7 +516,9 @@ public static class SearchProfileApi
 {
 public static SearchProfileResponse ToSearchProfileResponse(JobPilot.Domain.SearchProfiles.SearchProfile profile) => new(
     profile.Id, profile.IsEnabled, profile.MinimumSalary, profile.MaximumSalary, profile.SalaryCurrency, profile.SalaryPeriod,
-    profile.HighestEducation, profile.FieldOfStudy, profile.YearsOfExperience, profile.CreatedAt, profile.UpdatedAt,
+    profile.HighestEducation, profile.FieldOfStudy, profile.YearsOfExperience,
+    // Timestamps are stored as UTC; SQLite reads them back with an unspecified kind, so mark them UTC for JSON ("Z").
+    DateTime.SpecifyKind(profile.CreatedAt, DateTimeKind.Utc), DateTime.SpecifyKind(profile.UpdatedAt, DateTimeKind.Utc),
     profile.Keywords.Select(x => new SearchKeywordResponse(x.Keyword, x.Type)).ToArray(),
     profile.Locations.Select(x => new SearchLocationResponse(x.CountryCode, x.State, x.City)).ToArray(),
     profile.Skills.Select(x => x.SkillName).ToArray(), profile.EmploymentTypes.Select(x => x.Type).ToArray(), profile.WorkArrangements.Select(x => x.Type).ToArray());

@@ -195,6 +195,20 @@ describe('Search Profile page', () => {
     expect(screen.queryByRole('button', { name: 'Remove c#' })).toBeNull()
   })
 
+  it('splits pasted or typed comma-separated entries into separate chips', async () => {
+    routes({ [GET_PROFILE]: () => json(200, savedProfile()) })
+    await openEditor()
+
+    fireEvent.change(textbox('Skills'), { target: { value: 'React, Unity,  , sql, Blen' } })
+
+    expect(screen.getByRole('button', { name: 'Remove React' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Remove Unity' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Remove React, Unity' })).toBeNull()
+    // "sql" duplicates the saved "SQL" skill, so it stays in the input with an error.
+    expect((textbox('Skills') as HTMLInputElement).value).toBe('sql, Blen')
+    expect(screen.getByText('"sql" is already in this list.')).toBeTruthy()
+  })
+
   it('does not save a location without a state or city and focuses it', async () => {
     const mock = routes({ [GET_PROFILE]: notFound })
     await openEditor()

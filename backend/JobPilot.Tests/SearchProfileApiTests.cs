@@ -223,6 +223,51 @@ public sealed class SearchProfileApiTests : IAsyncLifetime
         Assert.True(statuses.TryGetProperty("409", out _));
     }
 
+    [Fact]
+    public async Task PutReplacesExistingProfileWithNonEmptyCollections()
+    {
+        using var client = _factory.CreateClient();
+        await LoginAsync(client, "profile-a@example.test");
+        using var create = await client.SendAsync(Request(ValidRequest(), await CsrfAsync(client)));
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+
+        // Keeps some existing entries (same keyword, skill, type) and adds new ones, so old child rows are
+        // deleted and new rows with the same unique values are inserted in one save.
+        var replacement = ValidRequest() with
+        {
+            IsEnabled = false,
+            Keywords = [new("C#", KeywordType.Include), new("ASP.NET Core", KeywordType.Include), new("Commission-based", KeywordType.Exclude)],
+            Locations = [new("MY", "Selangor", null), new("MY", null, "Kuala Lumpur")],
+            ProfessionalBackground = ValidRequest().ProfessionalBackground! with { Skills = ["SQL", "React", "Unity"] },
+            JobPreferences = ValidRequest().JobPreferences! with { EmploymentTypes = [EmploymentType.FullTime], WorkArrangements = [WorkArrangement.OnSite] },
+        };
+        using var replaced = await client.SendAsync(Request(replacement, await CsrfAsync(client)));
+        Assert.True(replaced.StatusCode == HttpStatusCode.OK, await replaced.Content.ReadAsStringAsync());
+
+        using var saved = JsonDocument.Parse(await (await client.GetAsync("/api/v1/search-profile")).Content.ReadAsStringAsync());
+        var root = saved.RootElement;
+        Assert.False(root.GetProperty("isEnabled").GetBoolean());
+        Assert.Equal(new[] { "ASP.NET Core|Include", "C#|Include", "Commission-based|Exclude" },
+            root.GetProperty("keywords").EnumerateArray().Select(x => $"{x.GetProperty("keyword").GetString()}|{x.GetProperty("type").GetString()}").Order(StringComparer.Ordinal));
+        Assert.Equal(2, root.GetProperty("locations").GetArrayLength());
+        Assert.Equal(new[] { "React", "SQL", "Unity" }, root.GetProperty("skills").EnumerateArray().Select(x => x.GetString()!).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "FullTime" }, root.GetProperty("employmentTypes").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(new[] { "OnSite" }, root.GetProperty("workArrangements").EnumerateArray().Select(x => x.GetString()));
+    }
+
+    [Fact]
+    public async Task ProfileTimestampsAreSerializedAsUtc()
+    {
+        using var client = _factory.CreateClient();
+        await LoginAsync(client, "profile-a@example.test");
+        using var create = await client.SendAsync(Request(ValidRequest(), await CsrfAsync(client)));
+        using var created = JsonDocument.Parse(await create.Content.ReadAsStringAsync());
+        using var fetched = JsonDocument.Parse(await (await client.GetAsync("/api/v1/search-profile")).Content.ReadAsStringAsync());
+        foreach (var document in new[] { created, fetched })
+            foreach (var name in new[] { "createdAt", "updatedAt" })
+                Assert.EndsWith("Z", document.RootElement.GetProperty(name).GetString(), StringComparison.Ordinal);
+    }
+
     private async Task LoginAsync(HttpClient client, string email)
     {
         var csrf = await CsrfAsync(client);

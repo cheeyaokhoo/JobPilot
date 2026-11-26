@@ -22,6 +22,11 @@ The frontend consumes the existing Search Profile API (`GET`/`PUT /api/v1/search
 - Locations are in Malaysia only (`countryCode: "MY"`). State offers suggestions for the 13 states and 3 federal territories, but free text is still accepted. A non-MY location created through the API is displayed and preserved on save and can be removed.
 - The UI does not cap the number of keywords, skills or locations.
 
+## Backend fixes found during live verification
+
+- Replacing an existing profile with non-empty collections returned `409`. The store assigned IDs to new child rows itself, so EF Core issued `UPDATE` instead of `INSERT`. New child rows now use EF-generated keys. A regression test covers replacement with non-empty collections.
+- `createdAt`/`updatedAt` were serialized without a UTC marker on SQLite, so browsers displayed them in the wrong timezone. The response now marks them as UTC (`Z`).
+
 ## Known gaps (deferred backend work)
 
 - The API does not validate salary precision or size against the database column (`decimal(12,2)`), or experience precision (`decimal(4,1)`). The UI restricts salary to 2 decimal places up to 9,999,999,999.99 and experience to 0–60 with 1 decimal place, but the API remains unguarded.

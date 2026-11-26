@@ -30,11 +30,11 @@ public sealed class SearchProfileStore(JobPilotDbContext db)
         profile.FieldOfStudy = Clean(request.ProfessionalBackground.FieldOfStudy);
         profile.YearsOfExperience = request.ProfessionalBackground.YearsOfExperience;
         profile.UpdatedAt = now;
-        profile.Keywords = (request.Keywords ?? []).Select(x => new SearchKeyword { Id = Guid.NewGuid(), SearchProfileId = profile.Id, Keyword = x.Keyword!.Trim(), Type = x.Type }).ToList();
-        profile.Locations = (request.Locations ?? []).Select(x => new SearchLocation { Id = Guid.NewGuid(), SearchProfileId = profile.Id, CountryCode = x.CountryCode!.Trim().ToUpperInvariant(), State = Clean(x.State), City = Clean(x.City) }).ToList();
-        profile.Skills = (request.ProfessionalBackground.Skills ?? []).Select(x => new SearchSkill { Id = Guid.NewGuid(), SearchProfileId = profile.Id, SkillName = x.Trim() }).ToList();
-        profile.EmploymentTypes = (request.JobPreferences.EmploymentTypes ?? []).Select(x => new SearchEmploymentType { Id = Guid.NewGuid(), SearchProfileId = profile.Id, Type = x }).ToList();
-        profile.WorkArrangements = (request.JobPreferences.WorkArrangements ?? []).Select(x => new SearchWorkArrangement { Id = Guid.NewGuid(), SearchProfileId = profile.Id, Type = x }).ToList();
+        profile.Keywords = (request.Keywords ?? []).Select(x => new SearchKeyword { SearchProfileId = profile.Id, Keyword = x.Keyword!.Trim(), Type = x.Type }).ToList();
+        profile.Locations = (request.Locations ?? []).Select(x => new SearchLocation { SearchProfileId = profile.Id, CountryCode = x.CountryCode!.Trim().ToUpperInvariant(), State = Clean(x.State), City = Clean(x.City) }).ToList();
+        profile.Skills = (request.ProfessionalBackground.Skills ?? []).Select(x => new SearchSkill { SearchProfileId = profile.Id, SkillName = x.Trim() }).ToList();
+        profile.EmploymentTypes = (request.JobPreferences.EmploymentTypes ?? []).Select(x => new SearchEmploymentType { SearchProfileId = profile.Id, Type = x }).ToList();
+        profile.WorkArrangements = (request.JobPreferences.WorkArrangements ?? []).Select(x => new SearchWorkArrangement { SearchProfileId = profile.Id, Type = x }).ToList();
         if (created) db.SearchProfiles.Add(profile);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

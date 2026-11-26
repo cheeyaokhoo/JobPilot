@@ -49,30 +49,53 @@ export default function ChipInput({
   const errorId = `${id}-error`
   const describedBy = [hint ? hintId : null, shownError ? errorId : null].filter(Boolean).join(' ') || undefined
 
-  function add(): boolean {
-    const value = text.trim()
-    if (value === '') {
-      setText('')
-      return true
+  /** Returns why a value cannot be added to `current`, or null when it can. */
+  function rejection(value: string, current: string[]): string | null {
+    if (value.length > maxLength) return `Each entry can be at most ${maxLength} characters.`
+    if (current.some((existing) => existing.toLowerCase() === value.toLowerCase())) return `"${value}" is already in this list.`
+    return checkConflict?.(value) ?? null
+  }
+
+  /**
+   * Adds every comma-separated entry in `raw` (typed or pasted). Entries that are
+   * rejected stay in the input with the first error; `rest` is kept after them.
+   */
+  function addEntries(raw: string, rest = '') {
+    const accepted: string[] = []
+    const rejected: string[] = []
+    let firstError: string | null = null
+    for (const part of raw.split(',')) {
+      const value = part.trim()
+      if (value === '') continue
+      const error = rejection(value, [...values, ...accepted])
+      if (error) {
+        rejected.push(value)
+        firstError ??= error
+      } else {
+        accepted.push(value)
+      }
     }
-    if (value.length > maxLength) {
-      setEntryError(`Each entry can be at most ${maxLength} characters.`)
-      return false
+    if (accepted.length > 0) {
+      onChange([...values, ...accepted])
+      setAnnouncement(`Added ${accepted.join(', ')}.`)
     }
-    if (values.some((existing) => existing.toLowerCase() === value.toLowerCase())) {
-      setEntryError(`"${value}" is already in this list.`)
-      return false
+    setText([...rejected, rest].filter((part) => part !== '').join(', '))
+    setEntryError(firstError)
+  }
+
+  function add() {
+    addEntries(text)
+  }
+
+  function handleTextChange(next: string) {
+    if (next.includes(',')) {
+      // A comma completes the entries before it (covers paste and input methods without key events).
+      const lastComma = next.lastIndexOf(',')
+      addEntries(next.slice(0, lastComma), next.slice(lastComma + 1).trimStart())
+      return
     }
-    const conflict = checkConflict?.(value)
-    if (conflict) {
-      setEntryError(conflict)
-      return false
-    }
-    onChange([...values, value])
-    setText('')
-    setEntryError(null)
-    setAnnouncement(`Added ${value}.`)
-    return true
+    setText(next)
+    if (entryError) setEntryError(null)
   }
 
   function remove(index: number) {
@@ -123,10 +146,7 @@ export default function ChipInput({
           placeholder={placeholder}
           aria-invalid={shownError ? true : undefined}
           aria-describedby={describedBy}
-          onChange={(event) => {
-            setText(event.target.value)
-            if (entryError) setEntryError(null)
-          }}
+          onChange={(event) => handleTextChange(event.target.value)}
           onKeyDown={handleKeyDown}
           onBlur={() => {
             if (text.trim() !== '') add()
