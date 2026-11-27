@@ -27,7 +27,7 @@ The frontend consumes the existing Search Profile API (`GET`/`PUT /api/v1/search
 - Replacing an existing profile with non-empty collections returned `409`. The store assigned IDs to new child rows itself, so EF Core issued `UPDATE` instead of `INSERT`. New child rows now use EF-generated keys. A regression test covers replacement with non-empty collections.
 - `createdAt`/`updatedAt` were serialized without a UTC marker on SQLite, so browsers displayed them in the wrong timezone. The response now marks them as UTC (`Z`).
 
-## Known gaps (deferred backend work)
+## Phase 2E.3 backend hardening
 
-- The API does not validate salary precision or size against the database column (`decimal(12,2)`), or experience precision (`decimal(4,1)`). The UI restricts salary to 2 decimal places up to 9,999,999,999.99 and experience to 0–60 with 1 decimal place, but the API remains unguarded.
-- The PUT handler maps every `DbUpdateException` to `409 SEARCH_PROFILE_CONFLICT`, so a database failure other than a creation race would show as a conflict in the UI.
+- The API now enforces the same numeric limits as the UI, before saving: salary 0 to 9,999,999,999.99 with at most 2 decimal places (`decimal(12,2)`), and experience 0–60 with at most 1 decimal place (`decimal(4,1)`). Precision is compared numerically, so trailing zeros (`5000.000`) are accepted. Failures return `400` with the existing keys `jobPreferences.minimumSalary`, `jobPreferences.maximumSalary` and `professionalBackground.yearsOfExperience`.
+- `409 SEARCH_PROFILE_CONFLICT` now means only that a save lost a race with another save for the same user. Specifically: an EF concurrency failure, SQLite busy or locked, PostgreSQL serialization failure or deadlock, or a unique violation of `IX_SearchProfiles_UserId`. Any other database failure, including unique violations on child tables, is a generic `500` from the global exception handler, without database details. The provider-specific rules are in `SearchProfileConflict.cs`.

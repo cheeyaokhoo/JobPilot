@@ -12,7 +12,21 @@ public sealed class SearchProfileStore(JobPilotDbContext db)
             .Include(x => x.EmploymentTypes).Include(x => x.WorkArrangements)
             .SingleOrDefaultAsync(x => x.UserId == userId, cancellationToken);
 
+    /// <summary>Creates or fully replaces the user's profile.</summary>
+    /// <exception cref="SearchProfileConflictException">Another save for the same user won a race. Other failures propagate unchanged.</exception>
     public async Task<(SearchProfile Profile, bool Created)> ReplaceAsync(string userId, SearchProfileRequest request, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await ReplaceCoreAsync(userId, request, cancellationToken);
+        }
+        catch (Exception exception) when (SearchProfileConflict.IsConflict(exception))
+        {
+            throw new SearchProfileConflictException(exception);
+        }
+    }
+
+    private async Task<(SearchProfile Profile, bool Created)> ReplaceCoreAsync(string userId, SearchProfileRequest request, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var profile = await db.SearchProfiles.Include(x => x.Keywords).Include(x => x.Locations).Include(x => x.Skills)
@@ -37,8 +51,10 @@ public sealed class SearchProfileStore(JobPilotDbContext db)
         profile.WorkArrangements = (request.JobPreferences.WorkArrangements ?? []).Select(x => new SearchWorkArrangement { SearchProfileId = profile.Id, Type = x }).ToList();
         if (created) db.SearchProfiles.Add(profile);
         await db.SaveChangesAsync(cancellationToken);
+        // Read back inside the transaction, so a failure here can't be mistaken for a lost race after the save committed.
+        var saved = (await GetAsync(userId, cancellationToken))!;
         await transaction.CommitAsync(cancellationToken);
-        return ((await GetAsync(userId, cancellationToken))!, created);
+        return (saved, created);
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

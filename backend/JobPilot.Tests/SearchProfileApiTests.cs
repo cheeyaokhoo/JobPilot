@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -266,6 +268,218 @@ public sealed class SearchProfileApiTests : IAsyncLifetime
         foreach (var document in new[] { created, fetched })
             foreach (var name in new[] { "createdAt", "updatedAt" })
                 Assert.EndsWith("Z", document.RootElement.GetProperty(name).GetString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("minimumSalary", "-0.01")]
+    [InlineData("maximumSalary", "-1")]
+    [InlineData("minimumSalary", "3000.125")]
+    [InlineData("maximumSalary", "5000.001")]
+    [InlineData("maximumSalary", "10000000000")]
+    [InlineData("maximumSalary", "9999999999.991")]
+    [InlineData("minimumSalary", "123456789012345")]
+    public async Task InvalidSalaryIsRejectedWithoutSaving(string field, string value)
+    {
+        using var client = _factory.CreateClient();
+        await LoginAsync(client, "profile-a@example.test");
+        var salary = decimal.Parse(value, CultureInfo.InvariantCulture);
+        var prefs = ValidRequest().JobPreferences!;
+        // Raise the other bound when needed, so the only error is the one under test.
+        prefs = field == "minimumSalary" ? prefs with { MinimumSalary = salary, MaximumSalary = null } : prefs with { MinimumSalary = null, MaximumSalary = salary };
+
+        using var response = await client.SendAsync(Request(ValidRequest() with { JobPreferences = prefs }, await CsrfAsync(client)));
+
+        await AssertValidationErrorAsync(response, $"jobPreferences.{field}");
+        using var get = await client.GetAsync("/api/v1/search-profile");
+        Assert.Equal(HttpStatusCode.NotFound, get.StatusCode);
+    }
+
+    [Fact]
+    public async Task MinimumSalaryAboveMaximumIsRejected()
+    {
+        using var client = _factory.CreateClient();
+        await LoginAsync(client, "profile-a@example.test");
+        var request = ValidRequest() with { JobPreferences = ValidRequest().JobPreferences! with { MinimumSalary = 5000.01m, MaximumSalary = 5000m } };
+        using var response = await client.SendAsync(Request(request, await CsrfAsync(client)));
+        await AssertValidationErrorAsync(response, "jobPreferences.maximumSalary");
+    }
+
+    [Theory]
+    [InlineData("-0.5")]
+    [InlineData("60.1")]
+    [InlineData("2.25")]
+    [InlineData("59.95")]
+    [InlineData("1000")]
+    public async Task InvalidExperienceIsRejectedWithoutSaving(string value)
+    {
+        using var client = _factory.CreateClient();
+        await LoginAsync(client, "profile-a@example.test");
+        var request = ValidRequest() with { ProfessionalBackground = ValidRequest().ProfessionalBackground! with { YearsOfExperience = decimal.Parse(value, CultureInfo.InvariantCulture) } };
+
+        using var response = await client.SendAsync(Request(request, await CsrfAsync(client)));
+
+        await AssertValidationErrorAsync(response, "professionalBackground.yearsOfExperience");
+        using var get = await client.GetAsync("/api/v1/search-profile");
+        Assert.Equal(HttpStatusCode.NotFound, get.StatusCode);
+    }
+
+    [Fact]
+    public async Task LargestSupportedSalaryAndExperienceAreStoredExactly()
+    {
+        using var client = _factory.CreateClient();
+        await LoginAsync(client, "profile-a@example.test");
+        var request = ValidRequest() with
+        {
+            JobPreferences = ValidRequest().JobPreferences! with { MinimumSalary = 0.01m, MaximumSalary = 9_999_999_999.99m },
+            ProfessionalBackground = ValidRequest().ProfessionalBackground! with { YearsOfExperience = 60.0m },
+        };
+        using var create = await client.SendAsync(Request(request, await CsrfAsync(client)));
+        Assert.True(create.StatusCode == HttpStatusCode.Created, await create.Content.ReadAsStringAsync());
+
+        using var saved = JsonDocument.Parse(await (await client.GetAsync("/api/v1/search-profile")).Content.ReadAsStringAsync());
+        Assert.Equal(0.01m, saved.RootElement.GetProperty("minimumSalary").GetDecimal());
+        Assert.Equal(9_999_999_999.99m, saved.RootElement.GetProperty("maximumSalary").GetDecimal());
+        Assert.Equal(60m, saved.RootElement.GetProperty("yearsOfExperience").GetDecimal());
+
+        // Trailing zeros are not extra precision: 59.90 years and 5000.000 are accepted.
+        var trailingZeros = request with
+        {
+            JobPreferences = request.JobPreferences! with { MinimumSalary = 5000.000m },
+            ProfessionalBackground = request.ProfessionalBackground! with { YearsOfExperience = 59.90m },
+        };
+        using var replace = await client.SendAsync(Request(trailingZeros, await CsrfAsync(client)));
+        Assert.True(replace.StatusCode == HttpStatusCode.OK, await replace.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task ViolatingTheOwnerUniqueIndexReturnsConflict()
+    {
+        // Simulates a concurrent first save that inserted this user's profile after our existence check:
+        // the insert really violates IX_SearchProfiles_UserId.
+        var userId = await UserIdAsync("profile-a@example.test");
+        using var factory = WithBeforeSave(db => db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO SearchProfiles (Id, UserId, IsEnabled, SalaryCurrency, SalaryPeriod, CreatedAt, UpdatedAt) VALUES ({0}, {1}, 1, 'MYR', 0, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
+            Guid.NewGuid().ToString().ToUpperInvariant(), userId));
+        using var client = factory.CreateClient();
+        await LoginAsync(client, "profile-a@example.test");
+
+        using var response = await client.SendAsync(Request(ValidRequest(), await CsrfAsync(client)));
+
+        await AssertConflictAsync(response);
+    }
+
+    [Fact]
+    public async Task ProfileChangedDuringReplaceReturnsConflict()
+    {
+        // The profile is deleted between loading it and saving, so EF's UPDATE/DELETE statements affect no rows.
+        var userId = await UserIdAsync("profile-a@example.test");
+        using (var client = _factory.CreateClient())
+        {
+            await LoginAsync(client, "profile-a@example.test");
+            using var create = await client.SendAsync(Request(ValidRequest(), await CsrfAsync(client)));
+            Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        }
+        using var factory = WithBeforeSave(db => db.Database.ExecuteSqlRawAsync("DELETE FROM SearchProfiles WHERE UserId = {0}", userId));
+        using var racing = factory.CreateClient();
+        await LoginAsync(racing, "profile-a@example.test");
+
+        using var response = await racing.SendAsync(Request(ValidRequest() with { IsEnabled = false }, await CsrfAsync(racing)));
+
+        await AssertConflictAsync(response);
+    }
+
+    [Fact]
+    public async Task UnexpectedDatabaseFailureReturnsGeneric500()
+    {
+        // A trigger makes every skill insert fail inside SQLite. It is a constraint error, but not a save race.
+        using (var command = _keeper.CreateCommand())
+        {
+            command.CommandText = "CREATE TRIGGER FailSkillInsert BEFORE INSERT ON SearchSkills BEGIN SELECT RAISE(ABORT, 'internal-detail-7f3a'); END;";
+            await command.ExecuteNonQueryAsync();
+        }
+        using var client = _factory.CreateClient();
+        await LoginAsync(client, "profile-a@example.test");
+
+        using var response = await client.SendAsync(Request(ValidRequest(), await CsrfAsync(client)));
+
+        await AssertGenericServerErrorAsync(response);
+        using var get = await client.GetAsync("/api/v1/search-profile");
+        Assert.Equal(HttpStatusCode.NotFound, get.StatusCode);
+    }
+
+    [Fact]
+    public async Task UniqueViolationOnAChildTableIsNotReportedAsConflict()
+    {
+        // A stray duplicate skill row makes the new "SQL" skill violate IX_SearchSkills_SearchProfileId_SkillName.
+        // That is a data fault, not a lost race, so it must not be reported as a user conflict.
+        using (var client = _factory.CreateClient())
+        {
+            await LoginAsync(client, "profile-a@example.test");
+            using var create = await client.SendAsync(Request(ValidRequest(), await CsrfAsync(client)));
+            Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        }
+        using var factory = WithBeforeSave(db =>
+        {
+            var profileId = db.ChangeTracker.Entries<SearchProfile>().Single().Entity.Id;
+            return db.Database.ExecuteSqlRawAsync("INSERT INTO SearchSkills (Id, SearchProfileId, SkillName) VALUES ({0}, {1}, 'SQL')",
+                Guid.NewGuid().ToString().ToUpperInvariant(), profileId.ToString().ToUpperInvariant());
+        });
+        using var faulty = factory.CreateClient();
+        await LoginAsync(faulty, "profile-a@example.test");
+
+        using var response = await faulty.SendAsync(Request(ValidRequest() with { IsEnabled = false }, await CsrfAsync(faulty)));
+
+        await AssertGenericServerErrorAsync(response);
+        using var unchanged = JsonDocument.Parse(await (await faulty.GetAsync("/api/v1/search-profile")).Content.ReadAsStringAsync());
+        Assert.True(unchanged.RootElement.GetProperty("isEnabled").GetBoolean());
+    }
+
+    private static async Task AssertValidationErrorAsync(HttpResponseMessage response, string field)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.BadRequest, body);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var problem = JsonDocument.Parse(body);
+        Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty(field, out _), body);
+    }
+
+    private static async Task AssertConflictAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.Conflict, body);
+        using var problem = JsonDocument.Parse(body);
+        Assert.Equal("SEARCH_PROFILE_CONFLICT", problem.RootElement.GetProperty("code").GetString());
+    }
+
+    private static async Task AssertGenericServerErrorAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.InternalServerError, body);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        foreach (var leak in new[] { "SEARCH_PROFILE_CONFLICT", "internal-detail", "SQLite", "SearchSkills", "INSERT", "Data Source", "Exception", " at " })
+            Assert.DoesNotContain(leak, body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task<string> UserIdAsync(string email)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return (await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByEmailAsync(email))!.Id;
+    }
+
+    private WebApplicationFactory<Program> WithBeforeSave(Func<DbContext, Task> action) =>
+        _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.ConfigureDbContext<JobPilotDbContext>(options => options.AddInterceptors(new BeforeSearchProfileSave(action)))));
+
+    /// <summary>Runs SQL on the save's own connection and transaction just before a Search Profile save, once.</summary>
+    private sealed class BeforeSearchProfileSave(Func<DbContext, Task> action) : SaveChangesInterceptor
+    {
+        private int _ran;
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context is { } db && db.ChangeTracker.Entries<SearchProfile>().Any() && Interlocked.Exchange(ref _ran, 1) == 0)
+                await action(db);
+            return result;
+        }
     }
 
     private async Task LoginAsync(HttpClient client, string email)

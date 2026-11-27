@@ -239,11 +239,8 @@ searchProfile.MapPut("", async (SearchProfileRequest? request, System.Security.C
         var response = SearchProfileApi.ToSearchProfileResponse(profile);
         return created ? Results.Created("/api/v1/search-profile", response) : Results.Ok(response);
     }
-    catch (DbUpdateException)
-    {
-        return Results.Problem(statusCode: 409, title: "A Search Profile conflict occurred.", extensions: new Dictionary<string, object?> { ["code"] = "SEARCH_PROFILE_CONFLICT" });
-    }
-    catch (SqliteException exception) when (exception.SqliteErrorCode is 5 or 6)
+    // Only genuine save races are conflicts. Any other failure propagates to UseExceptionHandler as a generic 500.
+    catch (SearchProfileConflictException)
     {
         return Results.Problem(statusCode: 409, title: "A Search Profile conflict occurred.", extensions: new Dictionary<string, object?> { ["code"] = "SEARCH_PROFILE_CONFLICT" });
     }
@@ -538,8 +535,8 @@ public static Dictionary<string, string[]> ValidateSearchProfile(SearchProfileRe
     if (background is null) Add("professionalBackground", "Professional background is required.");
     if (prefs is not null)
     {
-        if (prefs.MinimumSalary < 0) Add("jobPreferences.minimumSalary", "Salary cannot be negative.");
-        if (prefs.MaximumSalary < 0) Add("jobPreferences.maximumSalary", "Salary cannot be negative.");
+        ValidateSalary(prefs.MinimumSalary, "jobPreferences.minimumSalary", Add);
+        ValidateSalary(prefs.MaximumSalary, "jobPreferences.maximumSalary", Add);
         if (prefs.MinimumSalary.HasValue && prefs.MaximumSalary.HasValue && prefs.MinimumSalary > prefs.MaximumSalary) Add("jobPreferences.maximumSalary", "Maximum salary must be at least minimum salary.");
         var currency = prefs.SalaryCurrency ?? "MYR";
         if (!System.Text.RegularExpressions.Regex.IsMatch(currency, "^[A-Za-z]{3}$")) Add("jobPreferences.salaryCurrency", "Currency must be three letters.");
@@ -551,7 +548,8 @@ public static Dictionary<string, string[]> ValidateSearchProfile(SearchProfileRe
     {
         if (background.HighestEducation.HasValue && !Enum.IsDefined(background.HighestEducation.Value)) Add("professionalBackground.highestEducation", "Education value is invalid.");
         if (background.FieldOfStudy?.Length > 120) Add("professionalBackground.fieldOfStudy", "Field of study cannot exceed 120 characters.");
-        if (background.YearsOfExperience is < 0 or > 60) Add("professionalBackground.yearsOfExperience", "Experience must be between 0 and 60.");
+        if (background.YearsOfExperience is < 0 or > MaximumYearsOfExperience) Add("professionalBackground.yearsOfExperience", "Experience must be between 0 and 60.");
+        else if (background.YearsOfExperience is { } years && !HasAtMostDecimalPlaces(years, 1)) Add("professionalBackground.yearsOfExperience", "Experience can have at most 1 decimal place.");
         var skills = (background.Skills ?? []).Select(x => x?.Trim() ?? "").ToArray();
         if (skills.Any(string.IsNullOrWhiteSpace)) Add("professionalBackground.skills", "Skills cannot be empty.");
         if (skills.Any(x => x.Length > 80)) Add("professionalBackground.skills", "Skills cannot exceed 80 characters.");
@@ -569,6 +567,22 @@ public static Dictionary<string, string[]> ValidateSearchProfile(SearchProfileRe
     if (prefs?.WorkArrangements?.GroupBy(x => x).Any(g => g.Count() > 1) == true) Add("jobPreferences.workArrangements", "Work arrangements must be unique.");
     return errors.ToDictionary(x => x.Key, x => x.Value.ToArray(), StringComparer.Ordinal);
 }
+
+// Matches the database columns: salary decimal(12,2), experience decimal(4,1). SQLite stores decimals as TEXT and
+// does not enforce precision, and PostgreSQL silently rounds extra decimal places, so the API must reject them.
+public const decimal MaximumSalary = 9_999_999_999.99m;
+public const decimal MaximumYearsOfExperience = 60m;
+
+private static void ValidateSalary(decimal? salary, string field, Action<string, string> add)
+{
+    if (salary is not { } value) return;
+    if (value < 0) add(field, "Salary cannot be negative.");
+    else if (value > MaximumSalary) add(field, "Salary cannot exceed 9,999,999,999.99.");
+    else if (!HasAtMostDecimalPlaces(value, 2)) add(field, "Salary can have at most 2 decimal places.");
+}
+
+// Compares numerically, so trailing zeros such as 5000.000 are accepted as 5000.
+private static bool HasAtMostDecimalPlaces(decimal value, int places) => decimal.Round(value, places) == value;
 
 private static bool IsIsoCountryCode(string value)
 {
