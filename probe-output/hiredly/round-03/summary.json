@@ -1,0 +1,20 @@
+[
+  {
+    "source": "hiredly",
+    "transport": "dotnet-10-httpclient",
+    "userAgent": "JobPilot/0.1 (personal job discovery; low-frequency; contact via repository owner)",
+    "sequence": 1,
+    "requestedAt": "2026-12-12T07:10:46.9879431\u002B00:00",
+    "url": "https://my.hiredly.com/_next/data/tgxzOs59e2HBAUE1G9eZH/jobs/jobs-malaysia-avery-media-fox-job-internship-hr.json?id=jobs-malaysia-avery-media-fox-job-internship-hr",
+    "statusCode": 200,
+    "finalUrl": "https://my.hiredly.com/_next/data/tgxzOs59e2HBAUE1G9eZH/jobs/jobs-malaysia-avery-media-fox-job-internship-hr.json?id=jobs-malaysia-avery-media-fox-job-internship-hr",
+    "contentType": "application/json; charset=utf-8",
+    "server": "Vercel",
+    "cfMitigated": null,
+    "bodyBytes": 3667,
+    "elapsedMs": 290,
+    "blockSignals": [],
+    "weakSignals": [],
+    "savedFile": "001-my.hiredly.com-_next-data-tgxzOs59e2HBAUE1G9eZH-jobs-jobs-malaysia-avery-media-fox-job-int.json"
+  }
+]

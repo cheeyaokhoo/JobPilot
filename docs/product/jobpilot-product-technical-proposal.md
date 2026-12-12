@@ -24,7 +24,7 @@ The initial scale discussed is **2–10 users**, with an administrator inviting 
 - API style: REST over JSON. OpenAPI is the interface contract and Swagger UI is used for interactive development documentation. Frontend and backend changes should agree on the contract.
 - Keep the initial system a modular monolith. Do not introduce microservices, Kubernetes, Redis, or other infrastructure without a demonstrated need.
 - The daily digest is scheduled for **08:00**. It must publish on schedule even if commute calculations are unfinished. A pending commute result is shown as **“Calculating”** while background work continues.
-- Phase 1 established the solution structure, provider selection, Identity registration, cookie/anti-forgery support, health and CSRF endpoints, development OpenAPI/Swagger, and a minimal React shell. Phase 2 has added backend authentication/invitations and the private Search Profile API. The shared job catalogue, matching, commute, digest, and company research features remain unimplemented.
+- Phase 1 established the solution structure, provider selection, Identity registration, cookie/anti-forgery support, health and CSRF endpoints, development OpenAPI/Swagger, and a minimal React shell. Phase 2 has added backend authentication/invitations and the private Search Profile API. Phase 2F adds the shared job schema and internal discovery foundation, but no operational collection, discovery API, matching, commute, digest, or company research features.
 
 ### Proposed design (not frozen)
 
@@ -36,7 +36,7 @@ The initial scale discussed is **2–10 users**, with an administrator inviting 
 
 ### Pending decisions
 
-- Exact initial job sources, geographic coverage, collection permissions/terms, deduplication rules, and refresh cadence.
+- Which of the initial source placeholders can be enabled, the approved collection methods and permissions/terms, broader geographic coverage, and refresh cadence. Current source review is recorded in the Phase 2F architecture document.
 - The controlled deployment sequence, rollback procedure, and PostgreSQL verification timing for the existing separate SQLite and PostgreSQL migration sets.
 - Trusted reverse-proxy addresses and production deployment topology.
 - Whether additional self-editable profile fields should be introduced beyond the confirmed Search Profile contract.
@@ -52,7 +52,7 @@ The initial scale discussed is **2–10 users**, with an administrator inviting 
 
 ### Shared job catalogue
 
-The planned global catalogue will hold normalized job postings and source/provenance metadata so users can browse the same opportunities. Collection and normalization are future work. A shared listing must not expose another user's private actions or preferences.
+The global catalogue schema now holds normalized job postings and source/provenance metadata so users can eventually browse the same opportunities. Phase 2F implements normalization and an internal ingestion foundation, but the four source adapters remain disabled pending an approved collection method. There is no browse API or UI yet. A shared listing must not expose another user's private actions or preferences. See [Phase 2F Global Job Domain and Discovery](../architecture/phase-2f-global-job-discovery.md).
 
 ### Personal job workspace
 
@@ -77,9 +77,9 @@ Company profiles/research are planned future enrichment. The project has not sel
 | Frontend | React, TypeScript, Vite, Tailwind CSS, React Router | Confirmed; shell exists |
 | Backend | C#, .NET 10, ASP.NET Core Web API | Confirmed; foundation exists |
 | Architecture | Separate frontend and API in a single-repository modular monolith | Confirmed; foundation exists |
-| API contract | REST/JSON; runtime OpenAPI; Swagger UI in Development | Confirmed; health and CSRF endpoints only so far |
-| Persistence | EF Core; SQLite development, PostgreSQL production | Confirmed baseline; no business schema/migrations yet |
-| Identity | ASP.NET Core Identity, roles, HTTP-only cookie, anti-forgery token | Registered/prepared; user flows and role seeding not implemented |
+| API contract | REST/JSON; runtime OpenAPI; Swagger UI in Development | Identity, invitation, and Search Profile APIs implemented; no Global Job API yet |
+| Persistence | EF Core; SQLite development, PostgreSQL production | Global Job and Search Profile schemas have provider-specific migrations; PostgreSQL runtime remains unverified |
+| Identity | ASP.NET Core Identity, roles, HTTP-only cookie, anti-forgery token | Backend authentication, invitations, and Admin bootstrap/recovery implemented; see security documentation for verification limits |
 | Background work | .NET hosted/background services are a candidate | Proposed; no product jobs implemented |
 | External services | Job sources, maps/routes, email, AI provider(s) | Not selected or connected |
 | Hosting | Cloud deployment | Intended; provider and topology pending |
@@ -137,9 +137,10 @@ This sequence is a planning proposal and may change as dependencies become clear
 | Phase | Scope | Status |
 |---|---|---|
 | 1. Project Foundation | Solution structure, React shell, API/OpenAPI, provider and security preparation, documentation | Completed per Phase 1 checklist; frontend build remains unverified because npm was unavailable |
-| 2. Identity & Data Foundation | Identity persistence/migrations, data boundary, roles, login/logout, invitation registration, security/isolation tests | Preparing; not implemented |
-| 3. Global Job Database | Shared job/company schema and API | Planned |
-| 4. Job Collection Pipeline | Approved sources, ingestion, normalization, deduplication | Planned |
+| 2. Identity & Data Foundation | Identity persistence/migrations, data boundary, roles, login/logout, invitation registration, security/isolation tests | Backend foundation implemented; Phase 2 overall remains incomplete |
+| 2F. Global Job Domain & Discovery Backend | Shared job/source/run schema, provider migrations, normalization, deduplication, internal discovery orchestration | Implemented; source adapters disabled and PostgreSQL runtime unverified |
+| 3. Global Job Database API | Shared job browsing and API | Planned |
+| 4. Job Collection Pipeline | Approved sources, operational ingestion, scheduling, and refresh policy | Foundation only; operation not enabled |
 | 5. Personal Matching | User preferences and per-user matching | Planned |
 | 6. Commute Intelligence | Async routes and commute display | Planned |
 | 7. Company Intelligence | Company research/enrichment | Planned |
@@ -147,7 +148,7 @@ This sequence is a planning proposal and may change as dependencies become clear
 | 9. React Frontend Integration | User-facing workflows against implemented OpenAPI contracts | Planned |
 | 10. Cloud Deployment & Testing | Production hosting, operational controls, broader validation | Planned |
 
-Phases 3–10 are not implemented by the Phase 1 foundation. Phase 2 must not implement job crawling, matching, commute, digest, company intelligence, or full product screens.
+Phases 3–10 remain incomplete. Phase 2F establishes the bounded global job backend foundation, but must not be described as approval to crawl sources or as implementation of matching, commute, digest, company intelligence, or full product screens.
 
 ## 9. Phase 2 scope summary
 
@@ -157,7 +158,7 @@ The separate [Phase 2 development prompt](../development/phase-2-identity-data-f
 
 ## 10. Current implementation evidence
 
-As documented by the project at Phase 1, the backend foundation build and API/OpenAPI/CSRF checks passed. The frontend package install/build could not be verified because npm was unavailable. The existing architecture document says Identity services and provider selection are registered, but there is no application schema or migration yet. No invitation, login/logout, job, matching, commute, company-intelligence, or digest workflow is implemented. Check the current Git state before relying on any repository state; Phase 1 checklist Git status could not be verified at that time.
+Phase 2F adds `Jobs`, `JobSources`, `JobSourceListings`, and `DiscoveryRuns`, plus provider-specific migrations and snapshots. The SQLite migration/schema behavior and discovery repository rules are covered by the backend test suite. Both provider snapshots report no pending model changes; PostgreSQL migration application/runtime is not verified. Source adapters are disabled placeholders pending source authorization. No discovery HTTP route or scheduled worker exists. The earlier Identity, invitation, and Search Profile implementation status is recorded in the linked architecture and development documents.
 
 ## 11. Change control
 

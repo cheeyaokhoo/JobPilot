@@ -1,0 +1,33 @@
+{
+  "sourceCode": "hiredly",
+  "templateVersion": 1,
+  "createdAt": "2026-12-12T15:30:00+08:00",
+  "documentType": "html",
+  "notes": "Hiredly job list page (https://my.hiredly.com/jobs?page={n}), a Next.js page rendered on the server. Cards are the 30 job objects in the __NEXT_DATA__ script at $.props.pageProps.jobs, newest activeAt first; page=N is server-rendered without overlap. The detail URL is https://my.hiredly.com/jobs/{slug}; the external id is the job UUID. Verified against live responses fetched by the JobPilot polite probe on 2026-12-12 (page 1 and page 2).",
+  "verifiedAgainstSamples": [
+    "probe-output/hiredly/round-01/004-my.hiredly.com-jobs.html",
+    "probe-output/hiredly/round-02/005-my.hiredly.com-jobs-page-2.html"
+  ],
+  "embeddedStates": [
+    { "name": "NEXT", "kind": "scriptJsonId", "scriptId": "__NEXT_DATA__" }
+  ],
+  "listing": {
+    "verified": true,
+    "cardsStrategy": "jsonArray",
+    "cardsState": "NEXT",
+    "cardsJsonPath": "$.props.pageProps.jobs",
+    "urlTemplate": "https://my.hiredly.com/jobs/{slug}",
+    "requiredFields": ["externalId", "slug", "title", "url"],
+    "fields": {
+      "externalId": [ { "strategy": "json", "path": "id" } ],
+      "slug": [ { "strategy": "json", "path": "slug" } ],
+      "title": [ { "strategy": "json", "path": "title" } ],
+      "companyName": [ { "strategy": "json", "path": "company.name" } ],
+      "location": [ { "strategy": "json", "path": "stateRegion" } ],
+      "salaryText": [ { "strategy": "json", "path": "salary" } ],
+      "employmentType": [ { "strategy": "json", "path": "jobType" } ],
+      "postedAt": [ { "strategy": "json", "path": "activeAt" } ],
+      "expired": [ { "strategy": "json", "path": "expired" } ]
+    }
+  }
+}

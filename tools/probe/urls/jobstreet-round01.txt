@@ -1,0 +1,3 @@
+# JobStreet Malaysia - probe round 1 (list pages only)
+https://my.jobstreet.com/jobs
+https://my.jobstreet.com/software-engineer-jobs

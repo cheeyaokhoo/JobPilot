@@ -18,7 +18,7 @@ JobPilot.Infrastructure → EF Core → SQLite (development) / PostgreSQL (produ
 
 - **JobPilot.API** owns HTTP routing, middleware, cookie/anti-forgery configuration, Problem Details, and OpenAPI. It composes the application and infrastructure layers.
 - **JobPilot.Application** is the home for use cases and application services. It may depend on Domain, never on API or Infrastructure.
-- **JobPilot.Domain** owns business concepts and rules. It has no infrastructure dependencies; business entities are intentionally deferred.
+- **JobPilot.Domain** owns business concepts and rules. It has no infrastructure dependencies; it now includes the shared Job, Job Source, source listing, and discovery run entities alongside Identity and Search Profile concepts.
 - **JobPilot.Infrastructure** owns EF Core, Identity persistence, database provider selection, and external integrations. It implements application-facing persistence needs as those needs are defined.
 - **frontend** owns the responsive client, shared TypeScript API types, and HTTP service helpers. API shapes come from the contract, not frontend assumptions.
 
@@ -28,7 +28,7 @@ The original `JobPilot/JobPilot.csproj` console starter is retained unchanged al
 
 EF Core is the only ORM. `Database:Provider` selects `Sqlite` or `PostgreSQL`; `ConnectionStrings:Default` supplies the connection. Development defaults to SQLite in `backend/JobPilot.API/App_Data/jobpilot.db`. Deployment should set `Database__Provider=PostgreSQL` and `ConnectionStrings__Default` from a secret store or environment variable.
 
-SQLite and PostgreSQL differ in type mapping, collation, identity generation, and supported schema operations. Review provider-specific migrations against both providers; do not assume one provider's generated migration is portable. Identity services and the `JobPilotDbContext` are registered, but no schema is created and no migrations are generated in Phase 1.
+SQLite and PostgreSQL differ in type mapping, collation, identity generation, and supported schema operations. Review provider-specific migrations against both providers; do not assume one provider's generated migration is portable. Provider-specific migrations cover Identity, Search Profiles, and the Global Job Discovery schema. Migrations are applied explicitly; API startup does not create or update the schema.
 
 ## Authentication and data isolation
 
@@ -39,6 +39,10 @@ The API issues an anti-forgery request token at `GET /api/v1/security/csrf-token
 Phase 2E.1 adds one user-owned Search Profile per Identity user. The schema is `SearchProfiles` plus `SearchKeywords`, `SearchLocations`, `SearchSkills`, `SearchEmploymentTypes`, and `SearchWorkArrangements`. `SearchProfiles.UserId` is a unique foreign key to `AspNetUsers`; each child row references its profile and cascades on deletion. Keyword and skill uniqueness and the employment/work-arrangement selections have database unique indexes; case-insensitive and cross Include/Exclude keyword checks are enforced by API validation. Both Search Profile endpoints scope access to the authenticated principal. The PUT replaces editable scalars and all five collections atomically in a database transaction; the unique owner index is the final guard against duplicate profiles.
 
 Provider-specific `AddSearchProfiles` migrations and snapshots are maintained in `JobPilot.Migrations.Sqlite` and `JobPilot.Migrations.PostgreSql`. Apply migrations explicitly with the local EF tool (`backend/.tools/dotnet-ef.exe`) and the provider selected through `JOBPILOT_MIGRATIONS_PROVIDER`; API startup does not apply migrations. SQLite migration application was verified against a fresh disposable database, including all six tables and the unique owner index. PostgreSQL migration generation and snapshot consistency were verified; PostgreSQL migration application and runtime behavior were not executed and remain unverified.
+
+Phase 2F adds the shared Global Job Discovery schema and internal application service. See [Global Job Domain and Discovery](phase-2f-global-job-discovery.md) for entity relationships, normalization, conservative cross-source deduplication, source policy review, and current operational limits. No HTTP discovery endpoint, hosted schedule, or operational source adapter is enabled. Both provider migrations and snapshots were generated and report no pending model changes; SQLite schema application is covered by tests. PostgreSQL migration application and runtime behavior remain unverified.
+
+Phase 2G adds in-process direct-source crawlers (Hiredly, Ricebowl/MauKerja) and one `BackgroundService` scheduler inside the API host (off by default, single instance, database-based overlap guard; no external scheduler, queue or cache). No HTTP endpoint is added, so the OpenAPI contract is unchanged. See [Phase 2G direct sources and scheduler](phase-2g-direct-sources-and-scheduler.md).
 
 ## OpenAPI
 

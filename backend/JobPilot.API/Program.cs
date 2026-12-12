@@ -1,7 +1,11 @@
 using JobPilot.Infrastructure;
 using JobPilot.Infrastructure.Identity;
 using JobPilot.Infrastructure.Persistence;
+using JobPilot.Infrastructure.Discovery;
+using JobPilot.Application.Discovery;
+using JobPilot.Application.Discovery.Templates;
 using JobPilot.Application.SearchProfiles;
+using JobPilot.Domain.Jobs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
@@ -180,6 +184,139 @@ if (recoveryRequested)
     (result.Succeeded ? Console.Out : Console.Error).WriteLine(result.Message);
     Environment.ExitCode = result.ExitCode;
     return;
+}
+
+// Phase 2G operator commands: run all scheduled discovery sources once, toggle a source, report
+// aggregator listings. They run the same guarded, polite services the hosted scheduler uses.
+var runAllRequested = args.Contains("--discovery-run-all", StringComparer.Ordinal);
+var sourceToggleRequested = args.Contains("--discovery-source", StringComparer.Ordinal);
+var aggregatorReportRequested = args.Contains("--aggregator-report", StringComparer.Ordinal);
+if (runAllRequested || sourceToggleRequested || aggregatorReportRequested)
+{
+    await using var opsScope = app.Services.CreateAsyncScope();
+    var opsServices = opsScope.ServiceProvider;
+    if (sourceToggleRequested)
+    {
+        Environment.ExitCode = await ToggleSourceAsync(opsServices.GetRequiredService<JobPilotDbContext>(), args);
+        return;
+    }
+    if (aggregatorReportRequested)
+    {
+        Environment.ExitCode = await PrintAggregatorReportAsync(opsServices, CancellationToken.None);
+        return;
+    }
+
+    var only = GetArgumentValue(args, "--sources")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    int? maxRequests = int.TryParse(GetArgumentValue(args, "--max-requests"), out var parsedMax) ? parsedMax : null;
+    using var cancel = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, eventArgs) => { eventArgs.Cancel = true; cancel.Cancel(); };
+    var outcomes = await opsServices.GetRequiredService<JobPilot.Infrastructure.Discovery.Scheduling.DiscoveryRunAllService>()
+        .RunAllAsync(only, maxRequests, cancel.Token);
+    foreach (var outcome in outcomes)
+        Console.WriteLine($"{outcome.Code}: status={outcome.Status} {outcome.Message}");
+    Environment.ExitCode = outcomes.Any(outcome => outcome.Status == nameof(DiscoveryRunStatus.Failed)) ? 2 : 0;
+    return;
+}
+
+// Manual discovery/enrichment commands. They are smoke/operation tools, not part of the public API.
+var serpApiAccountRequested = args.Contains("--serpapi-account", StringComparer.Ordinal);
+var googleJobsSmokeRequested = args.Contains("--google-jobs-smoke", StringComparer.Ordinal);
+var googleJobsRunRequested = args.Contains("--google-jobs-run", StringComparer.Ordinal);
+var deepSeekSmokeRequested = args.Contains("--deepseek-fetch-smoke", StringComparer.Ordinal);
+var jobStreetEnrichRequested = args.Contains("--enrich-jobstreet", StringComparer.Ordinal);
+var importJobStreetSampleRequested = args.Contains("--import-jobstreet-sample", StringComparer.Ordinal);
+if (serpApiAccountRequested || googleJobsSmokeRequested || googleJobsRunRequested || deepSeekSmokeRequested || jobStreetEnrichRequested || importJobStreetSampleRequested)
+{
+    await using var cliScope = app.Services.CreateAsyncScope();
+    var services = cliScope.ServiceProvider;
+    var adapter = services.GetRequiredService<IGoogleJobsSourceAdapter>();
+    var googleOptions = services.GetRequiredService<IOptions<GoogleJobsOptions>>().Value;
+
+    if (importJobStreetSampleRequested)
+    {
+        var samplePath = GetArgumentValue(args, "--html");
+        if (samplePath is null || !File.Exists(samplePath))
+        {
+            Console.Error.WriteLine("Usage: --import-jobstreet-sample --html <saved-jobstreet-list-page.html>");
+            Environment.ExitCode = 2;
+            return;
+        }
+        var importExitCode = await ImportJobStreetSampleAsync(services, samplePath, CancellationToken.None);
+        Environment.ExitCode = importExitCode;
+        return;
+    }
+
+    if (serpApiAccountRequested)
+    {
+        if (!adapter.IsOperational)
+        {
+            Console.Error.WriteLine(adapter.UnavailableReason);
+            Environment.ExitCode = 2;
+            return;
+        }
+        var quota = await adapter.GetQuotaAsync(CancellationToken.None);
+        PrintQuota(quota);
+        return;
+    }
+
+    if (googleJobsSmokeRequested)
+    {
+        var query = GetArgumentValue(args, "--query") ?? googleOptions.Keywords.FirstOrDefault() ?? "software engineer";
+        var smokeSettings = new GoogleJobsRunSettings
+        {
+            Keywords = [query],
+            Location = GetArgumentValue(args, "--location") ?? googleOptions.Location,
+            Gl = googleOptions.Gl,
+            Hl = googleOptions.Hl,
+            MaxSearchesPerRun = 1,
+            PagesPerKeyword = 1,
+            ConfiguredMonthlyQuota = googleOptions.MonthlyQuota,
+            QuotaStopThresholdPercent = googleOptions.QuotaStopThresholdPercent
+        };
+        var exitCode = await RunGoogleJobsSmokeAsync(adapter, smokeSettings, CancellationToken.None);
+        Environment.ExitCode = exitCode;
+        return;
+    }
+
+    if (googleJobsRunRequested)
+    {
+        var service = services.GetRequiredService<GoogleJobsDiscoveryService>();
+        var runResult = await service.RunAsync(CancellationToken.None);
+        Console.WriteLine($"Google Jobs run: status={runResult.Status} discovered={runResult.JobsDiscovered} created={runResult.JobsCreated} updated={runResult.JobsUpdated} duplicates={runResult.DuplicatesDetected} skipped={runResult.JobsSkipped} errors={runResult.Errors} searchesUsed={runResult.SearchesUsed}");
+        if (!string.IsNullOrWhiteSpace(runResult.ErrorSummary)) Console.WriteLine("errorSummary=" + runResult.ErrorSummary);
+        if (runResult.Quota is not null) PrintQuota(runResult.Quota);
+        Environment.ExitCode = runResult.Status == DiscoveryRunStatus.Failed ? 2 : 0;
+        return;
+    }
+
+    if (deepSeekSmokeRequested)
+    {
+        var urlFile = GetArgumentValue(args, "--url-file");
+        if (urlFile is null || !File.Exists(urlFile))
+        {
+            Console.Error.WriteLine("Usage: --deepseek-fetch-smoke --url-file <path-to-url-list> [--limit 3]");
+            Environment.ExitCode = 2;
+            return;
+        }
+        var limit = int.TryParse(GetArgumentValue(args, "--limit"), out var parsedLimit) ? Math.Clamp(parsedLimit, 1, 10) : 3;
+        var exitCode = await RunDeepSeekFetchSmokeAsync(services.GetRequiredService<IJobDetailFetcher>(), urlFile, limit, CancellationToken.None);
+        Environment.ExitCode = exitCode;
+        return;
+    }
+
+    if (jobStreetEnrichRequested)
+    {
+        var settings = services.GetRequiredService<JobStreetEnrichmentSettings>();
+        if (args.Contains("--force", StringComparer.Ordinal)) settings = settings with { Enabled = true };
+        var limited = GetArgumentValue(args, "--limit");
+        if (int.TryParse(limited, out var limitValue)) settings = settings with { MaxPerRun = Math.Clamp(limitValue, 1, 100) };
+        var service = ActivatorUtilities.CreateInstance<JobStreetEnrichmentService>(services, settings);
+        var enrichment = await service.RunAsync(CancellationToken.None);
+        Console.WriteLine($"JobStreet enrichment: status={enrichment.Status} candidates={enrichment.Candidates} succeeded={enrichment.Succeeded} failed={enrichment.Failed} successRate={enrichment.SuccessRatePercent:0.#}% stoppedOnConsecutiveFailures={enrichment.StoppedOnConsecutiveFailures}");
+        if (!string.IsNullOrWhiteSpace(enrichment.ErrorSummary)) Console.WriteLine("errorSummary=" + enrichment.ErrorSummary);
+        Environment.ExitCode = enrichment.Status == DiscoveryRunStatus.Failed ? 2 : 0;
+        return;
+    }
 }
 
 await using (var scope = app.Services.CreateAsyncScope())
@@ -413,6 +550,195 @@ static async Task<InvitationCapacity> GetInvitationCapacityAsync(JobPilotDbConte
 
 app.Run();
 
+static string? GetArgumentValue(IReadOnlyList<string> arguments, string name)
+{
+    for (var index = 0; index < arguments.Count - 1; index++)
+        if (arguments[index].Equals(name, StringComparison.OrdinalIgnoreCase)) return arguments[index + 1];
+    return null;
+}
+
+static async Task<int> ToggleSourceAsync(JobPilotDbContext db, IReadOnlyList<string> arguments)
+{
+    var code = GetArgumentValue(arguments, "--code");
+    var enable = arguments.Contains("--enable", StringComparer.Ordinal);
+    var disable = arguments.Contains("--disable", StringComparer.Ordinal);
+    if (string.IsNullOrWhiteSpace(code) || (enable && disable))
+    {
+        Console.Error.WriteLine("Usage: --discovery-source --code <source-code> [--enable | --disable]");
+        return 2;
+    }
+    var source = await db.JobSources.SingleOrDefaultAsync(item => item.Code == code);
+    if (source is null)
+    {
+        Console.Error.WriteLine($"JobSource '{code}' does not exist.");
+        return 2;
+    }
+    if (enable || disable)
+    {
+        source.IsEnabled = enable;
+        source.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+    }
+    Console.WriteLine($"{source.Code}: IsEnabled={source.IsEnabled}");
+    return 0;
+}
+
+// Counts existing listings whose URL is on the aggregator/excluded-domain list. Nothing is deleted.
+static async Task<int> PrintAggregatorReportAsync(IServiceProvider services, CancellationToken cancellationToken)
+{
+    var db = services.GetRequiredService<JobPilotDbContext>();
+    var domains = services.GetRequiredService<IOptions<GoogleJobsOptions>>().Value.EffectiveExcludedApplicationDomains;
+    var rows = await db.JobSourceListings.AsNoTracking()
+        .Join(db.JobSources.AsNoTracking(), listing => listing.JobSourceId, source => source.Id, (listing, source) => new { source.Code, listing.JobId, Url = listing.CanonicalUrl ?? listing.OriginalUrl })
+        .ToListAsync(cancellationToken);
+    var matches = rows.Where(row => JobSourceUrlMapper.IsExcludedDomain(row.Url, domains)).ToList();
+    Console.WriteLine($"Excluded domains: {string.Join(", ", domains)}");
+    Console.WriteLine($"Existing listings on excluded domains: {matches.Count} of {rows.Count} (not deleted)");
+    foreach (var group in matches.GroupBy(row => new Uri(row.Url).Host).OrderByDescending(group => group.Count()))
+        Console.WriteLine($"  {group.Key}: {group.Count()}");
+    var jobsOnlyExcluded = rows.GroupBy(row => row.JobId)
+        .Count(group => group.All(row => JobSourceUrlMapper.IsExcludedDomain(row.Url, domains)));
+    Console.WriteLine($"Jobs whose every listing is on an excluded domain: {jobsOnlyExcluded}");
+    return 0;
+}
+
+static void PrintQuota(SerpApiQuota quota) =>
+    Console.WriteLine($"SerpApi quota: plan={quota.PlanName ?? "unknown"} monthly={quota.SearchesPerMonth?.ToString() ?? "unknown"} remaining={quota.TotalSearchesLeft?.ToString() ?? quota.PlanSearchesLeft?.ToString() ?? "unknown"} usedThisMonth={quota.ThisMonthUsage?.ToString() ?? "unknown"} lastHour={quota.LastHourSearches?.ToString() ?? "unknown"}");
+
+static async Task<int> RunGoogleJobsSmokeAsync(IGoogleJobsSourceAdapter adapter, GoogleJobsRunSettings settings, CancellationToken cancellationToken)
+{
+    if (!adapter.IsOperational)
+    {
+        Console.Error.WriteLine(adapter.UnavailableReason);
+        return 2;
+    }
+
+    Console.WriteLine($"Google Jobs smoke: query='{settings.Keywords.FirstOrDefault()}' location='{settings.Location}' maxSearches=1");
+    SerpApiQuota? before = null;
+    try { before = await adapter.GetQuotaAsync(cancellationToken); PrintQuota(before); }
+    catch (Exception exception) { Console.Error.WriteLine("quota check failed: " + SecretRedaction.Redact(exception.Message, null)); }
+
+    var jobs = 0;
+    var links = 0;
+    var sourceCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+    var fieldHits = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+    var samples = new List<string>();
+    try
+    {
+        await foreach (var job in adapter.DiscoverAsync(settings, cancellationToken))
+        {
+            jobs++;
+            links += job.ApplicationLinks.Count;
+            foreach (var link in job.ApplicationLinks)
+                sourceCounts[link.SourceCode] = sourceCounts.GetValueOrDefault(link.SourceCode) + 1;
+            void Hit(string field, bool present) => fieldHits[field] = fieldHits.GetValueOrDefault(field) + (present ? 1 : 0);
+            Hit("title", !string.IsNullOrWhiteSpace(job.Title));
+            Hit("company", !string.IsNullOrWhiteSpace(job.CompanyName));
+            Hit("location", !string.IsNullOrWhiteSpace(job.Location));
+            Hit("description", !string.IsNullOrWhiteSpace(job.Description));
+            Hit("salary", !string.IsNullOrWhiteSpace(job.SalaryText));
+            Hit("employmentType", !string.IsNullOrWhiteSpace(job.EmploymentType));
+            Hit("postedAt", !string.IsNullOrWhiteSpace(job.PostedText));
+            Hit("applyLinks", job.ApplicationLinks.Count > 0);
+            if (samples.Count < 5)
+                samples.Add($"{job.Title} | {job.CompanyName} | via={job.Via} | sources={string.Join(',', job.ApplicationLinks.Select(link => link.SourceCode).Distinct())} | salary={job.SalaryText ?? "-"} | posted={job.PostedText ?? "-"}");
+        }
+    }
+    catch (Exception exception)
+    {
+        Console.Error.WriteLine("Google Jobs smoke failed: " + SecretRedaction.Redact(exception.Message, null));
+        return 2;
+    }
+
+    Console.WriteLine($"jobs={jobs} applicationLinks={links} searchesUsed={adapter.SearchesUsed}");
+    Console.WriteLine("sourceDistribution=" + string.Join(", ", sourceCounts.OrderByDescending(pair => pair.Value).Select(pair => $"{pair.Key}:{pair.Value}")));
+    if (jobs > 0)
+        Console.WriteLine("fieldCompleteness=" + string.Join(", ", fieldHits.Select(pair => $"{pair.Key}:{pair.Value * 100 / jobs}%")));
+    foreach (var sample in samples) Console.WriteLine("sample: " + sample);
+
+    try { PrintQuota(await adapter.GetQuotaAsync(cancellationToken)); }
+    catch (Exception exception) { Console.Error.WriteLine("quota check failed: " + SecretRedaction.Redact(exception.Message, null)); }
+    return 0;
+}
+
+static async Task<int> RunDeepSeekFetchSmokeAsync(IJobDetailFetcher fetcher, string urlFile, int limit, CancellationToken cancellationToken)
+{
+    var urls = File.ReadAllLines(urlFile).Select(line => line.Trim()).Where(line => line.Length > 0 && !line.StartsWith('#')).Take(limit).ToArray();
+    if (urls.Length == 0)
+    {
+        Console.Error.WriteLine("No URLs in " + urlFile);
+        return 2;
+    }
+
+    var successes = 0;
+    foreach (var url in urls)
+    {
+        var result = await fetcher.FetchAsync(url, cancellationToken);
+        var reason = result.Reason is null ? "" : " reason=" + SecretRedaction.Redact(result.Reason, null);
+        Console.WriteLine($"deepseek fetch: status={result.Status} title='{result.PageTitle ?? ""}' contentLength={result.Markdown?.Length ?? 0}{reason}");
+        if (result.Status == JobDetailFetchStatus.Success) successes++;
+        await Task.Delay(TimeSpan.FromSeconds(Random.Shared.Next(3, 7)), cancellationToken);
+    }
+    Console.WriteLine($"summary: attempted={urls.Length} succeeded={successes} successRate={successes * 100d / urls.Length:0.#}%");
+    return successes > 0 ? 0 : 2;
+}
+
+static async Task<int> ImportJobStreetSampleAsync(IServiceProvider services, string htmlPath, CancellationToken cancellationToken)
+{
+    await using var scope = services.CreateAsyncScope();
+    var scoped = scope.ServiceProvider;
+    var db = scoped.GetRequiredService<JobPilotDbContext>();
+    var source = await db.JobSources.SingleOrDefaultAsync(item => item.Code == "jobstreet");
+    if (source is null)
+    {
+        Console.Error.WriteLine("The 'jobstreet' JobSource row is missing; apply the latest migrations.");
+        return 2;
+    }
+
+    var templateDirectory = Path.Combine(AppContext.BaseDirectory, "Discovery", "Templates");
+    var catalog = TemplateCatalog.LoadFromDirectory(templateDirectory);
+    if (!catalog.TryGetValue("jobstreet.list.v1", out var template))
+    {
+        Console.Error.WriteLine("jobstreet.list.v1 template is missing from " + templateDirectory);
+        return 2;
+    }
+
+    var extractor = new TemplateDrivenExtractor(template);
+    var extracted = extractor.ExtractListings(await File.ReadAllTextAsync(htmlPath, cancellationToken));
+    var health = extractor.LastListingHealth;
+    Console.WriteLine($"template: cards={extracted.Count} healthy={health.IsHealthy} requiredFieldSuccessRate={health.RequiredFieldSuccessRate * 100:0.#}% missing={string.Join(',', health.MissingFieldNames)}");
+
+    var rawListings = extracted
+        .Select(MapSampleListing)
+        .Where(listing => !string.IsNullOrWhiteSpace(listing.Title) && !string.IsNullOrWhiteSpace(listing.CompanyName) && !string.IsNullOrWhiteSpace(listing.Url))
+        .ToList();
+    var repository = scoped.GetRequiredService<IJobDiscoveryRepository>();
+    var result = await repository.RunSourceAsync(source, new OfflineSampleListingAdapter(rawListings), cancellationToken);
+    Console.WriteLine($"jobstreet sample import: discovered={result.Discovered} created={result.Created} updated={result.Updated} duplicates={result.DuplicatesDetected} skipped={result.Skipped} errors={result.Errors} status={result.Status}");
+    return result.Errors == 0 ? 0 : 2;
+}
+
+static RawJobListing MapSampleListing(ExtractedListing listing)
+{
+    DateTimeOffset? publishedAt = null;
+    var postedAt = listing.Get("postedAt");
+    if (DateTimeOffset.TryParse(postedAt, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var parsed))
+        publishedAt = parsed;
+    return new RawJobListing
+    {
+        Title = listing.Get("title") ?? "",
+        CompanyName = listing.Get("companyName") ?? "",
+        Url = listing.Url,
+        ExternalJobId = listing.Get("externalId"),
+        Location = listing.Get("location"),
+        DescriptionHtml = listing.Get("description"),
+        SalaryText = listing.Get("salaryText"),
+        EmploymentType = listing.Get("employmentType"),
+        SourceStatus = "Active",
+        PublishedAt = publishedAt
+    };
+}
+
 static async Task<IResult> RegisterAsync(RegisterRequest request, JobPilotDbContext db, UserManager<ApplicationUser> users, SemaphoreSlim sqliteRedemptionGate, IOptions<InvitationCapacityOptions> capacity, CancellationToken cancellationToken)
 {
     var email = request.Email?.Trim();
@@ -596,4 +922,25 @@ public partial class Program
 {
     public static bool HasPasswordArgument(IEnumerable<string> arguments) =>
         arguments.Any(argument => argument.StartsWith("--password", StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>
+/// Development-only adapter that replays listings extracted from a user-saved page. It feeds the
+/// normal discovery persistence pipeline without any network access and is not registered in DI.
+/// </summary>
+public sealed class OfflineSampleListingAdapter(IReadOnlyList<RawJobListing> listings) : IJobSourceAdapter
+{
+    public string SourceCode => "jobstreet";
+    public bool IsOperational => true;
+    public string? UnavailableReason => null;
+
+    public async IAsyncEnumerable<RawJobListing> DiscoverAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        foreach (var listing in listings)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return listing;
+            await Task.Yield();
+        }
+    }
 }

@@ -1,0 +1,51 @@
+﻿{
+    "source":  "jobstreet",
+    "round":  1,
+    "generatedAt":  "2026-12-09T07:40:04.0241217Z",
+    "userAgent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "requestCount":  2,
+    "minimumDelaySeconds":  4,
+    "maximumDelaySeconds":  6,
+    "requests":  [
+                     {
+                         "source":  "jobstreet",
+                         "round":  1,
+                         "sequence":  1,
+                         "requestedAt":  "2026-12-09T07:37:53.2533365Z",
+                         "url":  "https://my.jobstreet.com/jobs",
+                         "finalUrl":  "https://my.jobstreet.com/jobs",
+                         "statusCode":  403,
+                         "contentType":  "text/html; charset=UTF-8",
+                         "server":  "cloudflare",
+                         "bodyBytes":  5547,
+                         "elapsedMs":  149,
+                         "error":  null,
+                         "blockSignals":  [
+                                              "cloudflare-just-a-moment",
+                                              "cloudflare-challenge",
+                                              "js-cookie-required"
+                                          ],
+                         "savedFile":  "D:\\1)Job\\JobPilot\\probe-output\\jobstreet\\round-01\\001-my.jobstreet.com-jobs.html"
+                     },
+                     {
+                         "source":  "jobstreet",
+                         "round":  1,
+                         "sequence":  2,
+                         "requestedAt":  "2026-12-09T07:37:58.4938985Z",
+                         "url":  "https://my.jobstreet.com/software-engineer-jobs",
+                         "finalUrl":  "https://my.jobstreet.com/software-engineer-jobs",
+                         "statusCode":  403,
+                         "contentType":  "text/html; charset=UTF-8",
+                         "server":  "cloudflare",
+                         "bodyBytes":  5569,
+                         "elapsedMs":  58,
+                         "error":  null,
+                         "blockSignals":  [
+                                              "cloudflare-just-a-moment",
+                                              "cloudflare-challenge",
+                                              "js-cookie-required"
+                                          ],
+                         "savedFile":  "D:\\1)Job\\JobPilot\\probe-output\\jobstreet\\round-01\\002-my.jobstreet.com-software-engineer-jobs.html"
+                     }
+                 ]
+}

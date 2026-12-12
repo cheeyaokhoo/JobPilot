@@ -1,0 +1,20 @@
+{
+    "source":  "indeed",
+    "round":  1,
+    "sequence":  1,
+    "requestedAt":  "2026-12-09T07:37:59.1338886Z",
+    "url":  "https://malaysia.indeed.com/jobs?q=software+engineer\u0026l=Kuala+Lumpur",
+    "finalUrl":  "https://malaysia.indeed.com/jobs?q=software+engineer\u0026l=Kuala+Lumpur",
+    "statusCode":  403,
+    "contentType":  "text/html; charset=UTF-8",
+    "server":  "cloudflare",
+    "bodyBytes":  27585,
+    "elapsedMs":  145,
+    "error":  null,
+    "blockSignals":  [
+                         "cloudflare-challenge",
+                         "captcha-mention",
+                         "js-cookie-required"
+                     ],
+    "savedFile":  "D:\\1)Job\\JobPilot\\probe-output\\indeed\\round-01\\001-malaysia.indeed.com-jobs-q-software-engineer-l-Kuala-Lumpur.html"
+}

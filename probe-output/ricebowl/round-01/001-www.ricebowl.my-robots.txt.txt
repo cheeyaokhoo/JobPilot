@@ -1,0 +1,62 @@
+User-agent: *
+Disallow: /jobseeker-login$
+Disallow: /jobseeker$
+Disallow: /job/apply-job?*
+Disallow: /api/*
+Disallow: /v3mkapi/*
+Disallow: /search/*
+Disallow: /v1/*
+Disallow: /mkrbapi/*
+Disallow: /adhjobclick/*
+Disallow: /*/apply.php?
+Disallow: /job-region/
+Disallow: /en/job-region/
+Disallow: /ms/job-region/
+Disallow: /zh/job-region/
+Disallow: /rnetjobclick/
+Disallow: /jobs/
+Disallow: /en/jobs/
+Disallow: /ms/jobs/
+Disallow: /zh/jobs/
+Disallow: /content/search*
+Disallow: /en/content/search*
+Disallow: /ms/content/search*
+Disallow: /zh/content/search*
+Disallow: /v3-company-service/*
+Disallow: /job/read/
+Disallow: /job/*/search
+Disallow: /v3/search/
+Disallow: /impression-api/
+Disallow: /career-advice/blog/tag/*
+Disallow: /zh/career-advice/blog/tag/*
+Disallow: /company-view-event/
+Disallow: /localapi/
+Disallow: /endorse/*
+Disallow: /server-api/*
+Disallow: /job?
+Disallow: /en/job?
+Disallow: /ms/job?
+Disallow: /zh/job?
+Disallow: /*sortBy=
+Disallow: /*parentCompany=
+
+
+User-agent: Yandex
+Disallow: /
+
+User-agent: PetalBot
+Disallow: /
+
+User-agent: dotbot
+Disallow: /
+
+User-agent: ClaudeBot
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
+
+User-agent: Meta-ExternalAgent
+Disallow: /
+
+Sitemap: https://www.ricebowl.my/sitemap.xml

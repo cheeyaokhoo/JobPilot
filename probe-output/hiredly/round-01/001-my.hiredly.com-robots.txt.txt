@@ -1,0 +1,14 @@
+# *
+User-agent: Googlebot
+User-agent: Google
+User-agent: Bingbot
+User-agent: Bing
+User-agent: GPTBot
+User-agent: ChatGPT-User
+Allow: /
+
+# Host
+Host: https://my.hiredly.com/
+
+# Sitemaps
+Sitemap: https://my.hiredly.com/sitemap-index.xml

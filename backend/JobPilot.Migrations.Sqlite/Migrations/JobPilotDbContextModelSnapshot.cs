@@ -17,6 +17,383 @@ namespace JobPilot.Migrations.Sqlite.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
+            modelBuilder.Entity("JobPilot.Domain.Jobs.DiscoveryRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("CompletedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DuplicatesDetected")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ErrorCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ErrorSummary")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ExcludedLinkCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("IncrementalSkipCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("JobSourceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("JobsCreated")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("JobsDiscovered")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("JobsSkipped")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("JobsUpdated")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("RequestCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("StartedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobSourceId", "StartedAt");
+
+                    b.ToTable("DiscoveryRuns", (string)null);
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Jobs.Job", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CompanyName")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(50000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EmploymentType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ExperienceLevel")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("FirstDiscoveredAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("LastSeenAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(240)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedCompanyName")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedDescription")
+                        .HasMaxLength(50000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedLocation")
+                        .HasMaxLength(240)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedTitle")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SalaryCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("SalaryMax")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("SalaryMin")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SalaryPeriod")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("WorkArrangement")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedTitle", "NormalizedCompanyName", "NormalizedLocation")
+                        .HasDatabaseName("IX_Jobs_NormalizedIdentity");
+
+                    b.ToTable("Jobs", (string)null);
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Jobs.JobSource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BaseUrl")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("JobSources", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("f17073f6-41fa-4f7e-8fc0-0e10eb893001"),
+                            BaseUrl = "https://my.jobstreet.com",
+                            Code = "jobstreet",
+                            CreatedAt = 639322848000000000L,
+                            IsEnabled = false,
+                            Name = "JobStreet",
+                            UpdatedAt = 639322848000000000L
+                        },
+                        new
+                        {
+                            Id = new Guid("f17073f6-41fa-4f7e-8fc0-0e10eb893002"),
+                            BaseUrl = "https://www.ricebowl.my",
+                            Code = "ricebowl",
+                            CreatedAt = 639322848000000000L,
+                            IsEnabled = false,
+                            Name = "Ricebowl",
+                            UpdatedAt = 639322848000000000L
+                        },
+                        new
+                        {
+                            Id = new Guid("f17073f6-41fa-4f7e-8fc0-0e10eb893003"),
+                            BaseUrl = "https://www.maukerja.my",
+                            Code = "maukerja",
+                            CreatedAt = 639322848000000000L,
+                            IsEnabled = false,
+                            Name = "MauKerja",
+                            UpdatedAt = 639322848000000000L
+                        },
+                        new
+                        {
+                            Id = new Guid("f17073f6-41fa-4f7e-8fc0-0e10eb893004"),
+                            BaseUrl = "https://my.hiredly.com",
+                            Code = "hiredly",
+                            CreatedAt = 639322848000000000L,
+                            IsEnabled = false,
+                            Name = "Hiredly",
+                            UpdatedAt = 639322848000000000L
+                        },
+                        new
+                        {
+                            Id = new Guid("f17073f6-41fa-4f7e-8fc0-0e10eb893005"),
+                            BaseUrl = "https://malaysia.indeed.com",
+                            Code = "indeed",
+                            CreatedAt = 639326304000000000L,
+                            IsEnabled = false,
+                            Name = "Indeed",
+                            UpdatedAt = 639326304000000000L
+                        },
+                        new
+                        {
+                            Id = new Guid("f17073f6-41fa-4f7e-8fc0-0e10eb893006"),
+                            BaseUrl = "https://www.google.com",
+                            Code = "other",
+                            CreatedAt = 639326304000000000L,
+                            IsEnabled = false,
+                            Name = "Other source",
+                            UpdatedAt = 639326304000000000L
+                        },
+                        new
+                        {
+                            Id = new Guid("f17073f6-41fa-4f7e-8fc0-0e10eb893007"),
+                            BaseUrl = "https://serpapi.com",
+                            Code = "google_jobs",
+                            CreatedAt = 639326304000000000L,
+                            IsEnabled = false,
+                            Name = "Google Jobs (SerpApi)",
+                            UpdatedAt = 639326304000000000L
+                        },
+                        new
+                        {
+                            Id = new Guid("f17073f6-41fa-4f7e-8fc0-0e10eb893008"),
+                            BaseUrl = "https://candidates.myfuturejobs.gov.my",
+                            Code = "myfuturejobs",
+                            CreatedAt = 639326304000000000L,
+                            IsEnabled = false,
+                            Name = "MYFutureJobs",
+                            UpdatedAt = 639326304000000000L
+                        });
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Jobs.JobSourceListing", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CanonicalUrl")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DetailContentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("DetailEnrichedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DiscoveryChannel")
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DiscoveryChannelJobId")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExternalJobId")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("FirstSeenAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("JobSourceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("LastSeenAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("LastUpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("OriginalCompanyName")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalDescription")
+                        .HasMaxLength(50000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalLocation")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalSalaryText")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalTitle")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalUrl")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourcePostedText")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("SourcePublishedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SourceStatus")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobId");
+
+                    b.HasIndex("DiscoveryChannel", "DiscoveryChannelJobId");
+
+                    b.HasIndex("JobSourceId", "CanonicalUrl")
+                        .IsUnique();
+
+                    b.HasIndex("JobSourceId", "ExternalJobId")
+                        .IsUnique();
+
+                    b.ToTable("JobSourceListings", (string)null);
+                });
+
             modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchEmploymentType", b =>
                 {
                     b.Property<Guid>("Id")
@@ -434,6 +811,30 @@ namespace JobPilot.Migrations.Sqlite.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("AspNetUserTokens", (string)null);
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Jobs.DiscoveryRun", b =>
+                {
+                    b.HasOne("JobPilot.Domain.Jobs.JobSource", null)
+                        .WithMany()
+                        .HasForeignKey("JobSourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Jobs.JobSourceListing", b =>
+                {
+                    b.HasOne("JobPilot.Domain.Jobs.Job", null)
+                        .WithMany()
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("JobPilot.Domain.Jobs.JobSource", null)
+                        .WithMany()
+                        .HasForeignKey("JobSourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("JobPilot.Domain.SearchProfiles.SearchEmploymentType", b =>

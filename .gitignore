@@ -36,3 +36,16 @@ appsettings.*.local.json
 # OS
 Thumbs.db
 Desktop.ini
+
+# Raw browser-saved probe pages can contain account, session, CSRF and personal data.
+# They stay local; only sanitized excerpts under backend/JobPilot.Tests/Fixtures are committed.
+probe-samples/**/*.html
+probe-samples/**/*_files/
+probe-samples/**/*.download
+
+# Phase 2G raw probe responses larger than 1 MB (full job sitemaps, a third-party JS bundle).
+# They stay local; requests.jsonl/summary.json keep their metadata and test fixtures keep excerpts.
+probe-output/hiredly/round-01/003-my.hiredly.com-sitemap-jobs.xml
+probe-output/ricebowl/round-02/003-www.ricebowl.my-rb_job1.xml.xml
+probe-output/maukerja/round-02/003-www.maukerja.my-mk_job1.xml.xml
+probe-output/myfuturejobs/round-02/002-*main.*.js*

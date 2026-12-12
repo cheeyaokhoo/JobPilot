@@ -1,0 +1,193 @@
+using JobPilot.Application.Discovery;
+using JobPilot.Domain.Jobs;
+using JobPilot.Infrastructure.Persistence;
+using JobPilot.Infrastructure.Discovery;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace JobPilot.Tests;
+
+public sealed class GlobalDiscoveryTests
+{
+    [Fact]
+    public async Task DiscoveryUpsertsSourceIdentityAndLinksOnlyExactCrossSourceMatches()
+    {
+        var connectionString = $"Data Source=discovery-pipeline-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+        await using var keeper = new SqliteConnection(connectionString);
+        await keeper.OpenAsync();
+        var options = new DbContextOptionsBuilder<JobPilotDbContext>()
+            .UseSqlite(connectionString, sqlite => sqlite.MigrationsAssembly("JobPilot.Migrations.Sqlite"))
+            .Options;
+        await using (var setup = new JobPilotDbContext(options))
+        {
+            await setup.Database.MigrateAsync();
+            var sources = await setup.JobSources.Where(source => source.Code == "jobstreet" || source.Code == "ricebowl").ToListAsync();
+            foreach (var source in sources) source.IsEnabled = true;
+            await setup.SaveChangesAsync();
+        }
+
+        await using var db = new JobPilotDbContext(options);
+        var adapters = new IJobSourceAdapter[]
+        {
+            new TestAdapter("jobstreet", [Listing("https://jobs.example/123", "Software Engineer", "ABC Sdn. Bhd.", "Kuala Lumpur, Malaysia", "v1"), Listing("https://jobs.example/123?utm_source=email", "Software Engineer", "ABC Sdn. Bhd.", "Kuala Lumpur, Malaysia", "v2")]),
+            new TestAdapter("ricebowl", [Listing("https://ricebowl.example/job/88", "Software Engineer", "ABC", "KL, Malaysia", "copy")])
+        };
+        var service = new GlobalJobDiscoveryService(new JobDiscoveryRepository(db), adapters);
+
+        var summary = await service.DiscoverAsync();
+
+        Assert.Equal(2, summary.Sources.Count);
+        Assert.Equal(1, summary.Sources[0].Created);
+        Assert.Equal(1, summary.Sources[0].Updated);
+        Assert.Equal(1, summary.Sources[1].DuplicatesDetected);
+        Assert.Equal(1, await db.Jobs.CountAsync());
+        Assert.Equal(2, await db.JobSourceListings.CountAsync());
+        Assert.Equal(2, await db.DiscoveryRuns.CountAsync());
+        var job = await db.Jobs.SingleAsync();
+        Assert.Equal(JobStatus.Active, job.Status);
+        Assert.Equal("v2", job.Description);
+        var jobStreetId = (await db.JobSources.SingleAsync(source => source.Code == "jobstreet")).Id;
+        Assert.NotNull((await db.JobSourceListings.SingleAsync(listing => listing.JobSourceId == jobStreetId)).LastUpdatedAt);
+    }
+
+    [Fact]
+    public async Task OneSourceFailureDoesNotStopLaterEnabledSource()
+    {
+        var connectionString = $"Data Source=discovery-isolation-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+        await using var keeper = new SqliteConnection(connectionString);
+        await keeper.OpenAsync();
+        var options = new DbContextOptionsBuilder<JobPilotDbContext>().UseSqlite(connectionString, sqlite => sqlite.MigrationsAssembly("JobPilot.Migrations.Sqlite")).Options;
+        await using (var setup = new JobPilotDbContext(options))
+        {
+            await setup.Database.MigrateAsync();
+            var sources = await setup.JobSources.Where(source => source.Code == "jobstreet" || source.Code == "ricebowl").ToListAsync();
+            foreach (var source in sources) source.IsEnabled = true;
+            await setup.SaveChangesAsync();
+        }
+
+        await using var db = new JobPilotDbContext(options);
+        var service = new GlobalJobDiscoveryService(new JobDiscoveryRepository(db),
+        [
+            new TestAdapter("jobstreet", [], fail: true),
+            new TestAdapter("ricebowl", [Listing("https://ricebowl.example/job/1", "Analyst", "Acme", "Penang", "description")])
+        ]);
+
+        var summary = await service.DiscoverAsync();
+
+        Assert.Equal(DiscoveryRunStatus.Failed, summary.Sources.Single(source => source.SourceCode == "jobstreet").Status);
+        Assert.Equal(DiscoveryRunStatus.Succeeded, summary.Sources.Single(source => source.SourceCode == "ricebowl").Status);
+        Assert.Equal(1, await db.Jobs.CountAsync());
+    }
+
+    [Fact]
+    public void NormalizerPreservesOriginalValuesAndNormalizesKnownFields()
+    {
+        var input = new RawJobListing
+        {
+            Title = "  SENIOR   Software Engineer! ",
+            CompanyName = " ABC   Sdn. Bhd. ",
+            Location = "KL, Malaysia",
+            DescriptionHtml = "<p>Build <strong>reliable</strong> systems.</p><script>bad()</script>",
+            SalaryText = "RM 8,000 - RM 12,000 per month",
+            EmploymentType = "Full-time"
+        };
+
+        var result = JobListingNormalizer.Normalize(input);
+
+        Assert.Equal("SENIOR   Software Engineer!", result.OriginalTitle);
+        Assert.Equal("Senior Software Engineer", result.Title);
+        Assert.Equal("ABC Sdn. Bhd.", result.CompanyName);
+        Assert.Equal("abc", result.NormalizedCompanyName);
+        Assert.Equal("Kuala Lumpur, Malaysia", result.Location);
+        Assert.Equal("Build reliable systems.", result.Description);
+        Assert.Equal(8000m, result.SalaryMin);
+        Assert.Equal(12000m, result.SalaryMax);
+        Assert.Equal("MYR", result.SalaryCurrency);
+        Assert.Equal(JobSalaryPeriod.Monthly, result.SalaryPeriod);
+        Assert.Equal(JobEmploymentType.FullTime, result.EmploymentType);
+    }
+
+    [Fact]
+    public void NormalizerLeavesUnknownAndMissingFieldsUnknown()
+    {
+        var result = JobListingNormalizer.Normalize(new RawJobListing
+        {
+            Title = "Engineer",
+            CompanyName = "Acme",
+            SalaryText = "Attractive package"
+        });
+
+        Assert.Null(result.Location);
+        Assert.Null(result.SalaryMin);
+        Assert.Null(result.SalaryMax);
+        Assert.Null(result.SalaryCurrency);
+        Assert.Null(result.SalaryPeriod);
+        Assert.Null(result.EmploymentType);
+        Assert.Null(result.WorkArrangement);
+    }
+
+    [Theory]
+    [InlineData("https://jobs.example/job/123?utm_source=feed&jobId=123#details", "https://jobs.example/job/123?jobId=123")]
+    [InlineData("https://jobs.example/job/123?fbclid=abc", "https://jobs.example/job/123")]
+    public void CanonicalUrlRemovesTrackingButKeepsIdentityParameters(string input, string expected)
+    {
+        Assert.Equal(expected, JobListingNormalizer.CanonicalizeUrl(input));
+    }
+
+    [Fact]
+    public async Task SQLiteMigrationCreatesGlobalJobTablesAndUniqueSourceIdentity()
+    {
+        var connectionString = $"Data Source=discovery-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+        await using var keeper = new SqliteConnection(connectionString);
+        await keeper.OpenAsync();
+        var options = new DbContextOptionsBuilder<JobPilotDbContext>()
+            .UseSqlite(connectionString, sqlite => sqlite.MigrationsAssembly("JobPilot.Migrations.Sqlite"))
+            .Options;
+
+        await using (var db = new JobPilotDbContext(options))
+            await db.Database.MigrateAsync();
+
+        await using var verify = new JobPilotDbContext(options);
+        var tables = await verify.Database.SqlQueryRaw<string>(
+            "SELECT name AS Value FROM sqlite_master WHERE type = 'table' AND name IN ('Jobs', 'JobSources', 'JobSourceListings', 'DiscoveryRuns') ORDER BY name")
+            .ToListAsync();
+        Assert.Equal(["DiscoveryRuns", "JobSourceListings", "JobSources", "Jobs"], tables);
+
+        var externalIdIndex = verify.Model.FindEntityType(typeof(JobSourceListing))!.GetIndexes()
+            .Single(index => index.Properties.Select(property => property.Name)
+                .SequenceEqual([nameof(JobSourceListing.JobSourceId), nameof(JobSourceListing.ExternalJobId)]));
+        Assert.True(externalIdIndex.IsUnique);
+
+        await using var db2 = new JobPilotDbContext(options);
+        Assert.Equal(8, await db2.JobSources.CountAsync()); // Phase 2G adds the disabled myfuturejobs source.
+        var seededCodes = await db2.JobSources.Select(source => source.Code).ToListAsync();
+        Assert.Contains("jobstreet", seededCodes);
+        Assert.Contains("indeed", seededCodes);
+        Assert.Contains("other", seededCodes);
+        Assert.Contains("google_jobs", seededCodes);
+    }
+
+    private static RawJobListing Listing(string url, string title, string company, string location, string description) => new()
+    {
+        Url = url, Title = title, CompanyName = company, Location = location,
+        DescriptionHtml = description, SourceStatus = "Active"
+    };
+
+    private sealed class TestAdapter(string sourceCode, IReadOnlyList<RawJobListing> listings, bool fail = false) : IJobSourceAdapter
+    {
+        public string SourceCode { get; } = sourceCode;
+        public bool IsOperational => true;
+        public string? UnavailableReason => null;
+        public async IAsyncEnumerable<RawJobListing> DiscoverAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            if (fail) throw new HttpRequestException("source unavailable");
+            foreach (var listing in listings)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return listing;
+                await Task.Yield();
+            }
+        }
+    }
+}

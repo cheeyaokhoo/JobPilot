@@ -1,0 +1,62 @@
+{
+  "sourceCode": "hiredly",
+  "templateVersion": 1,
+  "createdAt": "2026-12-12T15:30:00+08:00",
+  "documentType": "html",
+  "notes": "Hiredly job detail page (https://my.hiredly.com/jobs/{slug}). Primary data is the schema.org JobPosting JSON-LD block; the job UUID, HTML description/requirements, career level, track and expiry flag come from the __NEXT_DATA__ script ($.props.pageProps.job). Verified against four live detail pages fetched by the JobPilot polite probe on 2026-12-12.",
+  "verifiedAgainstSamples": [
+    "probe-output/hiredly/round-02/001-my.hiredly.com-jobs-jobs-malaysia-kaiice-malaysia-job-sales-marketing-executive-mandarin-s.html",
+    "probe-output/hiredly/round-02/002-my.hiredly.com-jobs-jobs-malaysia-yifu-catering-management-sdn-bhd-job-senior-finance-exec.html",
+    "probe-output/hiredly/round-02/003-my.hiredly.com-jobs-jobs-malaysia-velld-power-system-consult-sdn-bhd-job-electrical-engine.html",
+    "probe-output/hiredly/round-02/004-my.hiredly.com-jobs-jobs-malaysia-avery-media-fox-job-internship-hr.html"
+  ],
+  "embeddedStates": [
+    { "name": "NEXT", "kind": "scriptJsonId", "scriptId": "__NEXT_DATA__" }
+  ],
+  "detail": {
+    "verified": true,
+    "requiredFields": ["title", "companyName", "description"],
+    "fields": {
+      "externalId": [ { "strategy": "json", "path": "NEXT:$.props.pageProps.job.id" } ],
+      "slug": [ { "strategy": "json", "path": "NEXT:$.props.pageProps.job.slug" } ],
+      "title": [
+        { "strategy": "jsonld", "path": "title" },
+        { "strategy": "json", "path": "NEXT:$.props.pageProps.job.title" }
+      ],
+      "companyName": [
+        { "strategy": "jsonld", "path": "hiringOrganization.name" },
+        { "strategy": "json", "path": "NEXT:$.props.pageProps.job.company.name" }
+      ],
+      "location": [
+        { "strategy": "jsonld", "path": "jobLocation.address.addressLocality" },
+        { "strategy": "json", "path": "NEXT:$.props.pageProps.job.stateRegion" }
+      ],
+      "region": [ { "strategy": "jsonld", "path": "jobLocation.address.addressRegion" } ],
+      "description": [
+        { "strategy": "json", "path": "NEXT:$.props.pageProps.job.description" },
+        { "strategy": "jsonld", "path": "description" }
+      ],
+      "requirements": [
+        { "strategy": "json", "path": "NEXT:$.props.pageProps.job.requirements" },
+        { "strategy": "jsonld", "path": "experienceRequirements" }
+      ],
+      "salaryMin": [ { "strategy": "jsonld", "path": "baseSalary.value.minValue" } ],
+      "salaryMax": [ { "strategy": "jsonld", "path": "baseSalary.value.maxValue" } ],
+      "salaryCurrency": [ { "strategy": "jsonld", "path": "baseSalary.currency" } ],
+      "salaryUnit": [ { "strategy": "jsonld", "path": "baseSalary.value.unitText" } ],
+      "salaryText": [ { "strategy": "json", "path": "NEXT:$.props.pageProps.job.salary" } ],
+      "employmentType": [
+        { "strategy": "jsonld", "path": "employmentType" },
+        { "strategy": "json", "path": "NEXT:$.props.pageProps.job.jobType" }
+      ],
+      "experienceLevel": [ { "strategy": "json", "path": "NEXT:$.props.pageProps.job.careerLevel" } ],
+      "category": [ { "strategy": "json", "path": "NEXT:$.props.pageProps.job.tracks[0].title" } ],
+      "postedAt": [
+        { "strategy": "json", "path": "NEXT:$.props.pageProps.job.activeAt" },
+        { "strategy": "jsonld", "path": "datePosted" }
+      ],
+      "validThrough": [ { "strategy": "jsonld", "path": "validThrough" } ],
+      "expired": [ { "strategy": "json", "path": "NEXT:$.props.pageProps.jobExpired" } ]
+    }
+  }
+}

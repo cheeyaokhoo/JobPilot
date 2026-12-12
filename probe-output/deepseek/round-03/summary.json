@@ -1,0 +1,27 @@
+﻿{
+    "requestCount":  2,
+    "endpoint":  "https://api.deepseek.com/v1/tools/fetch",
+    "generatedAt":  "2026-12-12T06:30:33.6733502Z",
+    "results":  [
+                    {
+                        "sequence":  1,
+                        "url":  "https://my.jobstreet.com/job/96083213",
+                        "status":  200,
+                        "title":  "Software Engineer Job in Shah Alam, Selangor - Jobstreet",
+                        "contentLength":  4018,
+                        "error":  null,
+                        "elapsedMs":  311,
+                        "savedFile":  "D:\\1)Job\\JobPilot\\probe-output\\deepseek\\round-03\\001-my.jobstreet.com-job-96083213.json"
+                    },
+                    {
+                        "sequence":  2,
+                        "url":  "https://my.jobstreet.com/job/96049324",
+                        "status":  200,
+                        "title":  "Software Engineer (Full-Stack, AI-Assisted Development) Job in Alam Damai, Kuala Lumpur - Jobstreet",
+                        "contentLength":  4186,
+                        "error":  null,
+                        "elapsedMs":  141,
+                        "savedFile":  "D:\\1)Job\\JobPilot\\probe-output\\deepseek\\round-03\\002-my.jobstreet.com-job-96049324.json"
+                    }
+                ]
+}

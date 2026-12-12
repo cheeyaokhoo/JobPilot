@@ -1,0 +1,54 @@
+﻿{
+    "maximumDelaySeconds":  6,
+    "requests":  [
+                     {
+                         "source":  "indeed",
+                         "round":  2,
+                         "sequence":  1,
+                         "requestedAt":  "2026-12-09T07:39:32.4640897Z",
+                         "url":  "https://malaysia.indeed.com/jobs?q=c%23+developer\u0026l=Kuala+Lumpur\u0026start=10",
+                         "finalUrl":  "https://malaysia.indeed.com/jobs?q=c%23+developer\u0026l=Kuala+Lumpur\u0026start=10",
+                         "statusCode":  403,
+                         "contentType":  "text/html; charset=UTF-8",
+                         "server":  "cloudflare",
+                         "bodyBytes":  27623,
+                         "elapsedMs":  116,
+                         "error":  null,
+                         "blockSignals":  [
+                                              "cloudflare-challenge",
+                                              "captcha-mention",
+                                              "js-cookie-required",
+                                              "cf-mitigated"
+                                          ],
+                         "responseHeaders":  {
+                                                 "Transfer-Encoding":  "chunked",
+                                                 "Connection":  "close",
+                                                 "Accept-CH":  "Sec-CH-UA-Bitness, Sec-CH-UA-Arch, Sec-CH-UA-Full-Version, Sec-CH-UA-Mobile, Sec-CH-UA-Model, Sec-CH-UA-Platform-Version, Sec-CH-UA-Full-Version-List, Sec-CH-UA-Platform, Sec-CH-UA, UA-Bitness, UA-Arch, UA-Full-Version, UA-Mobile, UA-Model, UA-Platform-Version, UA-Platform, UA",
+                                                 "Cf-Mitigated":  "challenge",
+                                                 "X-Frame-Options":  "SAMEORIGIN",
+                                                 "Critical-Ch":  "Sec-CH-UA-Bitness, Sec-CH-UA-Arch, Sec-CH-UA-Full-Version, Sec-CH-UA-Mobile, Sec-CH-UA-Model, Sec-CH-UA-Platform-Version, Sec-CH-UA-Full-Version-List, Sec-CH-UA-Platform, Sec-CH-UA, UA-Bitness, UA-Arch, UA-Full-Version, UA-Mobile, UA-Model, UA-Platform-Version, UA-Platform, UA",
+                                                 "Cross-Origin-Embedder-Policy":  "require-corp",
+                                                 "Cross-Origin-Opener-Policy":  "same-origin",
+                                                 "Cross-Origin-Resource-Policy":  "same-origin",
+                                                 "Origin-Agent-Cluster":  "?1",
+                                                 "Permissions-Policy":  "accelerometer=(),camera=(),clipboard-read=(),clipboard-write=(),geolocation=(),gyroscope=(),hid=(),magnetometer=(),microphone=(),payment=(),publickey-credentials-get=(),screen-wake-lock=(),serial=(),sync-xhr=(),usb=(),xr-spatial-tracking=*",
+                                                 "Referrer-Policy":  "same-origin",
+                                                 "Server-Timing":  "chlray;desc=\"a6725b4b091b9010\"",
+                                                 "X-Content-Type-Options":  "nosniff",
+                                                 "CF-RAY":  "a6725b4b091b9010-SIN",
+                                                 "alt-svc":  "h3=\":443\"; ma=86400",
+                                                 "Date":  "Wed, 09 Dec 2026 07:39:32 GMT",
+                                                 "Set-Cookie":  "__cf_bm=_wFNqHD_XdZNPMBwGQB2E6GRQsNYKoYDWj0VkfRo4yg-1796801972.9716854-1.0.1.1-e26O7WtoqsXuw8pJPI0BHvTIlADIlw_9aj2e.49E66oe.rl2LSmToP0_tOtllXMXoBsMT6YvVpGnGHyRoZJ2xUyJg1uGD8o_EgeZpBZUt4vNzEf4rR9OzjGgg56Vvjya2mN5yo9g6NvAJVlpnOR0jMrkknbzS1ioWYFKjOTb37Y; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=indeed.com; Expires=Wed, 09 Dec 2026 08:09:32 GMT",
+                                                 "Server":  "cloudflare",
+                                                 "Content-Type":  "text/html; charset=UTF-8"
+                                             },
+                         "savedFile":  "D:\\1)Job\\JobPilot\\probe-output\\indeed\\round-02\\001-malaysia.indeed.com-jobs-q-c-23-developer-l-Kuala-Lumpur-start-10.html"
+                     }
+                 ],
+    "source":  "indeed",
+    "requestCount":  1,
+    "minimumDelaySeconds":  4,
+    "userAgent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "round":  2,
+    "generatedAt":  "2026-12-09T07:39:32.6671526Z"
+}

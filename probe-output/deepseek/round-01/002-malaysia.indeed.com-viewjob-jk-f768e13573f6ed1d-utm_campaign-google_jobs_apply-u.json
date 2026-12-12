@@ -1,0 +1,5 @@
+﻿{
+    "url":  "https://malaysia.indeed.com/viewjob?jk=f768e13573f6ed1d\u0026utm_campaign=google_jobs_apply\u0026utm_source=google_jobs_apply\u0026utm_medium=organic",
+    "status":  404,
+    "errorBody":  "{\"error\":{\"message\":\"failed to fetch URL (request_id: 7c21071d-4bda-4183-a3b3-3bc1900adb16)\",\"type\":\"not_found_error\",\"param\":null,\"code\":\"not_found_error\"}}"
+}

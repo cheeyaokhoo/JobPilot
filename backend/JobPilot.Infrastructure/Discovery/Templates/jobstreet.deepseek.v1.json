@@ -1,0 +1,58 @@
+﻿{
+    "sourceCode":  "jobstreet",
+    "templateVersion":  1,
+    "createdAt":  "2026-12-12T14:00:00+08:00",
+    "documentType":  "markdown",
+    "notes":  "Intended for DeepSeek Fetch content of a JobStreet detail page. Validated against 2 real JobStreet Markdown pages fetched on 2026-12-12 (job ids 96083213 and 96049324, saved as tests/Fixtures/DeepSeek/*.json); the other 8 of 10 sampled JobStreet URLs returned HTTP 404, so the template is marked partially verified. Description capture stops before the \u0027Employer questions\u0027, \u0027Company profile\u0027, \u0027Company information\u0027 and \u0027Report this job advert\u0027 boilerplate sections. Fields that are not present in the fetched text (salary, employment type, location) stay null instead of being inferred.",
+    "verifiedAgainstSamples":  [
+                                   "probe-output/deepseek/round-03/001-my.jobstreet.com-job-96083213.json",
+                                   "probe-output/deepseek/round-03/002-my.jobstreet.com-job-96049324.json"
+                               ],
+    "embeddedStates":  [
+
+                       ],
+    "detail":  {
+                   "verified":  false,
+                   "requiredFields":  [
+                                          "description"
+                                      ],
+                   "fields":  {
+                                  "title":  [
+                                                {
+                                                    "strategy":  "regex",
+                                                    "pattern":  "(?m)^#\\s+(.+)$"
+                                                }
+                                            ],
+                                  "location":  [
+                                                   {
+                                                       "strategy":  "regex",
+                                                       "pattern":  "(?im)^\\s*Location\\s*[:\\-]\\s*(.+)$"
+                                                   }
+                                               ],
+                                  "salaryText":  [
+                                                     {
+                                                         "strategy":  "regex",
+                                                         "pattern":  "RM[^\\n]+"
+                                                     }
+                                                 ],
+                                  "employmentType":  [
+                                                         {
+                                                             "strategy":  "regex",
+                                                             "pattern":  "(?i)(Full-time|Part-time|Contract|Internship|Temporary)"
+                                                         }
+                                                     ],
+                                  "description":  [
+                                                      {
+                                                          "strategy":  "regex",
+                                                          "pattern":  "(?s)(?:Skip to content\\s*)?(.+?)(?=\\n#{1,3} (?:Employer questions|Company profile|Company information|Report this job advert)|\\z)"
+                                                      }
+                                                  ],
+                                  "postedText":  [
+                                                     {
+                                                         "strategy":  "regex",
+                                                         "pattern":  "(?im)^\\s*(?:posted|posted on|date posted)\\s*[:\\-]\\s*(.+)$"
+                                                     }
+                                                 ]
+                              }
+               }
+}

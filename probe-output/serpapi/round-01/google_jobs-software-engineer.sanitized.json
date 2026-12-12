@@ -1,0 +1,513 @@
+{
+  "search_metadata": {
+    "id": "6b1ce4f4bad3e1fb58c084c8",
+    "status": "Success",
+    "json_endpoint": "https://serpapi.com/searches/_KPjY8dnQK__2PVxmB5LHk-Rt7Q72lv3B_lYKLfBXZA/6b1ce4f4bad3e1fb58c084c8.json",
+    "markdown_endpoint": "https://serpapi.com/searches/_KPjY8dnQK__2PVxmB5LHk-Rt7Q72lv3B_lYKLfBXZA/6b1ce4f4bad3e1fb58c084c8.md",
+    "created_at": "2026-12-12 06:08:52 UTC",
+    "processed_at": "2026-12-12 06:08:52 UTC",
+    "google_jobs_url": "https://www.google.com/search?q=software+engineer&hl=en&gl=my&udm=8&uule=w+CAIQICIBS3VhbGEgTHVtcHVyLEZlZGVyYWwgVGVycml0b3J5IG9mIEt1YWxhIEx1bXB1cixNYWxheXNpYQ",
+    "raw_html_file": "https://serpapi.com/searches/_KPjY8dnQK__2PVxmB5LHk-Rt7Q72lv3B_lYKLfBXZA/6b1ce4f4bad3e1fb58c084c8.html",
+    "total_time_taken": 1.67
+  },
+  "search_parameters": {
+    "q": "software engineer",
+    "engine": "google_jobs",
+    "location_requested": "Kuala Lumpur, Malaysia",
+    "location_used": "Kuala Lumpur,Federal Territory of Kuala Lumpur,Malaysia",
+    "google_domain": "google.com",
+    "hl": "en",
+    "gl": "my"
+  },
+  "filters": [
+    {
+      "name": "Remote",
+      "parameters": {
+        "uds": "AE2AFgbf06ZzDvczg9XBG5Z3qflXU3Vg1Ai20z9onPTMzBvIHng5r22ehEj39CFU9q8lM6ba8rVBevs5_q0gzPXexygp057nSvQhOG50uR2keMozl95RVARTb0BBKkGHb1CW7aShWVycZngsP0raoXFXfKMau14OVSrooaZNWuWSHMIvNYn0OBE",
+        "q": "software engineer remote"
+      },
+      "link": "https://www.google.com/search?sca_esv=e81d6517f99d42ba&gl=my&hl=en&sxsrf=AKL5yDgvh7AFA0fzKjFsGT5Rkzt-9aGzEg:1797055734215&q=software+engineer+remote&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXU3Vg1Ai20z9onPTMzBvIHng5r22ehEj39CFU9q8lM6ba8rVBevs5_q0gzPXexygp057nSvQhOG50uR2keMozl95RVARTb0BBKkGHb1CW7aShWVycZngsP0raoXFXfKMau14OVSrooaZNWuWSHMIvNYn0OBE&udm=8&sa=X&ved=2ahUKEwjwmrelms2YAxU2L1kFHb5iAFMQxKsJKAB6BAgXEAE&ictx=0",
+      "serpapi_link": "https://serpapi.com/search.json?engine=google_jobs&gl=my&google_domain=google.com&hl=en&location=Kuala+Lumpur%2C+Malaysia&q=software+engineer+remote&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXU3Vg1Ai20z9onPTMzBvIHng5r22ehEj39CFU9q8lM6ba8rVBevs5_q0gzPXexygp057nSvQhOG50uR2keMozl95RVARTb0BBKkGHb1CW7aShWVycZngsP0raoXFXfKMau14OVSrooaZNWuWSHMIvNYn0OBE"
+    },
+    {
+      "name": "Job type",
+      "options": [
+        {
+          "name": "Full time",
+          "parameters": {
+            "uds": "AE2AFgbf06ZzDvczg9XBG5Z3qflXod6hVpOOKIJc3QX6wAYO6RAVbgNGzzit-9w-9TJV_TL4yjNGllvJITD1t01iJwzNHQDErD6ZDHCMcTGwZCxOmZoz32F4T0TNMoY5gLpM0lKrqVycc9hKQFI-94KJwOjXT3lLrpztA1g2zbbNGZhCOV2f70-2CG8XNUHCx9UKzb6gw-wJ1zPIdp4MHqBdQ_tBR4cQUZMOopvZlcQzuu8kQuKpV-Zy7qe3w-DGYIguTHK_RMcJ6wguVpDKyFtan_fRv-iuSt401jhvag1Qb16f8SYZk58FK6ByEQY1gEf-YnvlW4CEELVLK1oV6V1gQkXjZP9WNQ",
+            "q": "software engineer full time"
+          },
+          "link": "https://www.google.com/search?sca_esv=e81d6517f99d42ba&gl=my&hl=en&sxsrf=AKL5yDgvh7AFA0fzKjFsGT5Rkzt-9aGzEg:1797055734215&q=software+engineer+full+time&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXod6hVpOOKIJc3QX6wAYO6RAVbgNGzzit-9w-9TJV_TL4yjNGllvJITD1t01iJwzNHQDErD6ZDHCMcTGwZCxOmZoz32F4T0TNMoY5gLpM0lKrqVycc9hKQFI-94KJwOjXT3lLrpztA1g2zbbNGZhCOV2f70-2CG8XNUHCx9UKzb6gw-wJ1zPIdp4MHqBdQ_tBR4cQUZMOopvZlcQzuu8kQuKpV-Zy7qe3w-DGYIguTHK_RMcJ6wguVpDKyFtan_fRv-iuSt401jhvag1Qb16f8SYZk58FK6ByEQY1gEf-YnvlW4CEELVLK1oV6V1gQkXjZP9WNQ&udm=8&sa=X&ved=2ahUKEwjwmrelms2YAxU2L1kFHb5iAFMQkbEKegQIGxAC",
+          "serpapi_link": "https://serpapi.com/search.json?engine=google_jobs&gl=my&google_domain=google.com&hl=en&location=Kuala+Lumpur%2C+Malaysia&q=software+engineer+full+time&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXod6hVpOOKIJc3QX6wAYO6RAVbgNGzzit-9w-9TJV_TL4yjNGllvJITD1t01iJwzNHQDErD6ZDHCMcTGwZCxOmZoz32F4T0TNMoY5gLpM0lKrqVycc9hKQFI-94KJwOjXT3lLrpztA1g2zbbNGZhCOV2f70-2CG8XNUHCx9UKzb6gw-wJ1zPIdp4MHqBdQ_tBR4cQUZMOopvZlcQzuu8kQuKpV-Zy7qe3w-DGYIguTHK_RMcJ6wguVpDKyFtan_fRv-iuSt401jhvag1Qb16f8SYZk58FK6ByEQY1gEf-YnvlW4CEELVLK1oV6V1gQkXjZP9WNQ"
+        },
+        {
+          "name": "Part time",
+          "parameters": {
+            "uds": "AE2AFgbf06ZzDvczg9XBG5Z3qflXod6hVpOOKIJc3QX6wAYO6RAVbgNGzzit-9w-9TJV_TJdX6kLACpIygWrGMUCSGEuMYdlw77Wnt_pBWKJX2RNkZ-sUuTzVzBGT0yapFv412NuBWpdfudNo8DJCGr2o9JI3r20jqmJG9fQBMAU-lUlmIoXzBgRFZsR0nUbzrGHSvCzSo0Sp60zECl16Sr2iTuoIoAK4-XdeR7bW6yiBamrnSXy4Wigz0P1nXqnPd5k5v4Zn0OU9jwo9KNynvvpAxeZWiNawv562tAI7iiSWWEbmP26k6kp-JMNn-Yx5vs8e91YEtwF4S2_4JA0gvPZuTMqP2AC7g",
+            "q": "software engineer part time"
+          },
+          "link": "https://www.google.com/search?sca_esv=e81d6517f99d42ba&gl=my&hl=en&sxsrf=AKL5yDgvh7AFA0fzKjFsGT5Rkzt-9aGzEg:1797055734215&q=software+engineer+part+time&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXod6hVpOOKIJc3QX6wAYO6RAVbgNGzzit-9w-9TJV_TJdX6kLACpIygWrGMUCSGEuMYdlw77Wnt_pBWKJX2RNkZ-sUuTzVzBGT0yapFv412NuBWpdfudNo8DJCGr2o9JI3r20jqmJG9fQBMAU-lUlmIoXzBgRFZsR0nUbzrGHSvCzSo0Sp60zECl16Sr2iTuoIoAK4-XdeR7bW6yiBamrnSXy4Wigz0P1nXqnPd5k5v4Zn0OU9jwo9KNynvvpAxeZWiNawv562tAI7iiSWWEbmP26k6kp-JMNn-Yx5vs8e91YEtwF4S2_4JA0gvPZuTMqP2AC7g&udm=8&sa=X&ved=2ahUKEwjwmrelms2YAxU2L1kFHb5iAFMQkbEKegQIGxAD",
+          "serpapi_link": "https://serpapi.com/search.json?engine=google_jobs&gl=my&google_domain=google.com&hl=en&location=Kuala+Lumpur%2C+Malaysia&q=software+engineer+part+time&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXod6hVpOOKIJc3QX6wAYO6RAVbgNGzzit-9w-9TJV_TJdX6kLACpIygWrGMUCSGEuMYdlw77Wnt_pBWKJX2RNkZ-sUuTzVzBGT0yapFv412NuBWpdfudNo8DJCGr2o9JI3r20jqmJG9fQBMAU-lUlmIoXzBgRFZsR0nUbzrGHSvCzSo0Sp60zECl16Sr2iTuoIoAK4-XdeR7bW6yiBamrnSXy4Wigz0P1nXqnPd5k5v4Zn0OU9jwo9KNynvvpAxeZWiNawv562tAI7iiSWWEbmP26k6kp-JMNn-Yx5vs8e91YEtwF4S2_4JA0gvPZuTMqP2AC7g"
+        },
+        {
+          "name": "Contract",
+          "parameters": {
+            "uds": "AE2AFgbf06ZzDvczg9XBG5Z3qflXRM_chQ1cdboTCnPdups3onN5HFCAnNma42E7vKB878a0i8CD2_tAkdjNBqxpxLzzLdDI1CSA8XbvWeTk4DXMiCSnTh4JRw5al3ddnoXGxSDfEp7ilUJ5OmjlOETrNLorr_XC81ygbfMRJkIW7_E4A9Y0ifmta8ktxZ8Gh6plgrdQLvVahhArdlIarkMquGXQtrXO835L6vOMhPQjv94zvMVEZ3TuTDCGyeQIKa83R30DAChi8Xbq_dtBmvTyK4dzc8hID8uAxFfo_h5CryFDRHUzID-ixoyhPzxFP_qO6kEvZzUW8p57MhKyd0yVsZ6v911Agw",
+            "q": "software engineer contract"
+          },
+          "link": "https://www.google.com/search?sca_esv=e81d6517f99d42ba&gl=my&hl=en&sxsrf=AKL5yDgvh7AFA0fzKjFsGT5Rkzt-9aGzEg:1797055734215&q=software+engineer+contract&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXRM_chQ1cdboTCnPdups3onN5HFCAnNma42E7vKB878a0i8CD2_tAkdjNBqxpxLzzLdDI1CSA8XbvWeTk4DXMiCSnTh4JRw5al3ddnoXGxSDfEp7ilUJ5OmjlOETrNLorr_XC81ygbfMRJkIW7_E4A9Y0ifmta8ktxZ8Gh6plgrdQLvVahhArdlIarkMquGXQtrXO835L6vOMhPQjv94zvMVEZ3TuTDCGyeQIKa83R30DAChi8Xbq_dtBmvTyK4dzc8hID8uAxFfo_h5CryFDRHUzID-ixoyhPzxFP_qO6kEvZzUW8p57MhKyd0yVsZ6v911Agw&udm=8&sa=X&ved=2ahUKEwjwmrelms2YAxU2L1kFHb5iAFMQkbEKegQIGxAE",
+          "serpapi_link": "https://serpapi.com/search.json?engine=google_jobs&gl=my&google_domain=google.com&hl=en&location=Kuala+Lumpur%2C+Malaysia&q=software+engineer+contract&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXRM_chQ1cdboTCnPdups3onN5HFCAnNma42E7vKB878a0i8CD2_tAkdjNBqxpxLzzLdDI1CSA8XbvWeTk4DXMiCSnTh4JRw5al3ddnoXGxSDfEp7ilUJ5OmjlOETrNLorr_XC81ygbfMRJkIW7_E4A9Y0ifmta8ktxZ8Gh6plgrdQLvVahhArdlIarkMquGXQtrXO835L6vOMhPQjv94zvMVEZ3TuTDCGyeQIKa83R30DAChi8Xbq_dtBmvTyK4dzc8hID8uAxFfo_h5CryFDRHUzID-ixoyhPzxFP_qO6kEvZzUW8p57MhKyd0yVsZ6v911Agw"
+        },
+        {
+          "name": "Internship",
+          "parameters": {
+            "uds": "AE2AFgbf06ZzDvczg9XBG5Z3qflXv0ca1x7zXIvfaQ9pxmNWFhO2z23scImTLblCO52AO5LOZ08ACwWHNoPdWh-4x26W1oH4AuzoSClxdgh6foBX3y8lNm9vZcqUz9SuQKcN83O-rwgl0YbEPACWNs1CKo6hNS5lac27pebvmdZFSefLEqamr1jLDBZhkVhC4gxC5penUhYJVhAUqZcpY0z_WyxEuZoy9WhwKsgri2b9YMfXomDVdLDJlWdta5RFfYzQrj9ObjfJE66DWTLYVDsc8iZIu0DSzTwUi6fj6e3YOVYKKrzn2xznmW1sw4qROQVu7V2yHvWA1hGzg_RYL1XqOTA2cL1I7Q",
+            "q": "software engineer internship"
+          },
+          "link": "https://www.google.com/search?sca_esv=e81d6517f99d42ba&gl=my&hl=en&sxsrf=AKL5yDgvh7AFA0fzKjFsGT5Rkzt-9aGzEg:1797055734215&q=software+engineer+internship&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXv0ca1x7zXIvfaQ9pxmNWFhO2z23scImTLblCO52AO5LOZ08ACwWHNoPdWh-4x26W1oH4AuzoSClxdgh6foBX3y8lNm9vZcqUz9SuQKcN83O-rwgl0YbEPACWNs1CKo6hNS5lac27pebvmdZFSefLEqamr1jLDBZhkVhC4gxC5penUhYJVhAUqZcpY0z_WyxEuZoy9WhwKsgri2b9YMfXomDVdLDJlWdta5RFfYzQrj9ObjfJE66DWTLYVDsc8iZIu0DSzTwUi6fj6e3YOVYKKrzn2xznmW1sw4qROQVu7V2yHvWA1hGzg_RYL1XqOTA2cL1I7Q&udm=8&sa=X&ved=2ahUKEwjwmrelms2YAxU2L1kFHb5iAFMQkbEKegQIGxAF",
+          "serpapi_link": "https://serpapi.com/search.json?engine=google_jobs&gl=my&google_domain=google.com&hl=en&location=Kuala+Lumpur%2C+Malaysia&q=software+engineer+internship&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXv0ca1x7zXIvfaQ9pxmNWFhO2z23scImTLblCO52AO5LOZ08ACwWHNoPdWh-4x26W1oH4AuzoSClxdgh6foBX3y8lNm9vZcqUz9SuQKcN83O-rwgl0YbEPACWNs1CKo6hNS5lac27pebvmdZFSefLEqamr1jLDBZhkVhC4gxC5penUhYJVhAUqZcpY0z_WyxEuZoy9WhwKsgri2b9YMfXomDVdLDJlWdta5RFfYzQrj9ObjfJE66DWTLYVDsc8iZIu0DSzTwUi6fj6e3YOVYKKrzn2xznmW1sw4qROQVu7V2yHvWA1hGzg_RYL1XqOTA2cL1I7Q"
+        }
+      ]
+    },
+    {
+      "name": "Date posted",
+      "options": [
+        {
+          "name": "Yesterday",
+          "parameters": {
+            "uds": "AE2AFgbf06ZzDvczg9XBG5Z3qflXXX-VYZcBLkbVmJKnm3zepmRPaM-7YG--Td8VFcQ3ZTHiU9wWJZzB9OSJL2SgIUhEWv3ML-aWUPPgTVUTrZuO25xmlyGBs2qzIS4_EhG11BfHu7Whn7LhoURgOMA5_flev-rEpimf-FTrSmSFYOo83xf0rPArlSiJT_PAZU6Wk06fmMa7ms6ZroRig8_gdcjPDP6S9oexFM37pGpr0oTvc3CCzvbOVsgmj-pVy7lI_g__0hbnXMQLYonjkR1rFr28CgpflVdnqToMNPGwTOYBEYoWK_NQWHE2HA4EIq9P_roF6YyBQqYEzs_qaMCvv_0HPe9ROnUOzr3RWlZaV6jnfiHqsBw",
+            "q": "software engineer since yesterday"
+          },
+          "link": "https://www.google.com/search?sca_esv=e81d6517f99d42ba&gl=my&hl=en&sxsrf=AKL5yDgvh7AFA0fzKjFsGT5Rkzt-9aGzEg:1797055734215&q=software+engineer+since+yesterday&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXXX-VYZcBLkbVmJKnm3zepmRPaM-7YG--Td8VFcQ3ZTHiU9wWJZzB9OSJL2SgIUhEWv3ML-aWUPPgTVUTrZuO25xmlyGBs2qzIS4_EhG11BfHu7Whn7LhoURgOMA5_flev-rEpimf-FTrSmSFYOo83xf0rPArlSiJT_PAZU6Wk06fmMa7ms6ZroRig8_gdcjPDP6S9oexFM37pGpr0oTvc3CCzvbOVsgmj-pVy7lI_g__0hbnXMQLYonjkR1rFr28CgpflVdnqToMNPGwTOYBEYoWK_NQWHE2HA4EIq9P_roF6YyBQqYEzs_qaMCvv_0HPe9ROnUOzr3RWlZaV6jnfiHqsBw&udm=8&sa=X&ved=2ahUKEwjwmrelms2YAxU2L1kFHb5iAFMQkbEKegQIHBAC",
+          "serpapi_link": "https://serpapi.com/search.json?engine=google_jobs&gl=my&google_domain=google.com&hl=en&location=Kuala+Lumpur%2C+Malaysia&q=software+engineer+since+yesterday&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXXX-VYZcBLkbVmJKnm3zepmRPaM-7YG--Td8VFcQ3ZTHiU9wWJZzB9OSJL2SgIUhEWv3ML-aWUPPgTVUTrZuO25xmlyGBs2qzIS4_EhG11BfHu7Whn7LhoURgOMA5_flev-rEpimf-FTrSmSFYOo83xf0rPArlSiJT_PAZU6Wk06fmMa7ms6ZroRig8_gdcjPDP6S9oexFM37pGpr0oTvc3CCzvbOVsgmj-pVy7lI_g__0hbnXMQLYonjkR1rFr28CgpflVdnqToMNPGwTOYBEYoWK_NQWHE2HA4EIq9P_roF6YyBQqYEzs_qaMCvv_0HPe9ROnUOzr3RWlZaV6jnfiHqsBw"
+        },
+        {
+          "name": "Last 3 days",
+          "parameters": {
+            "uds": "AE2AFgbf06ZzDvczg9XBG5Z3qflXEXJJGQJp1cJeTpXzaz3SYkxOBS6wyIWqdjgV-pxQpoqjH5JCzvvT6SxPLcleQBZrPIqveEpoi-H7zxrMzAUY-qSvEhyOHKMT7GYcQ6HiQT-iGm-wOboFkYJnDyMheqOEW2ahwQmaxr2NkuTj7KxQJz_vZJDk0Kw71btauPsDmFAAynU-Unff4l_OyWKeMT3YDiHYsN-T7tDV4owFV9w-p3WGlVFjXvKZ1cDUWBSvcMWk-EZe5VAj3fC0DRo6KalNpNxxsnxDOo-KcQl48XWgmjZAZIJd2SkccUWsB-AXoJBS1HWA1vZza6O26UvWZ1KUm8i9j0G8E0vCbw7S_iArgECfpgw",
+            "q": "software engineer in the last 3 days"
+          },
+          "link": "https://www.google.com/search?sca_esv=e81d6517f99d42ba&gl=my&hl=en&sxsrf=AKL5yDgvh7AFA0fzKjFsGT5Rkzt-9aGzEg:1797055734215&q=software+engineer+in+the+last+3+days&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXEXJJGQJp1cJeTpXzaz3SYkxOBS6wyIWqdjgV-pxQpoqjH5JCzvvT6SxPLcleQBZrPIqveEpoi-H7zxrMzAUY-qSvEhyOHKMT7GYcQ6HiQT-iGm-wOboFkYJnDyMheqOEW2ahwQmaxr2NkuTj7KxQJz_vZJDk0Kw71btauPsDmFAAynU-Unff4l_OyWKeMT3YDiHYsN-T7tDV4owFV9w-p3WGlVFjXvKZ1cDUWBSvcMWk-EZe5VAj3fC0DRo6KalNpNxxsnxDOo-KcQl48XWgmjZAZIJd2SkccUWsB-AXoJBS1HWA1vZza6O26UvWZ1KUm8i9j0G8E0vCbw7S_iArgECfpgw&udm=8&sa=X&ved=2ahUKEwjwmrelms2YAxU2L1kFHb5iAFMQkbEKegQIHBAD",
+          "serpapi_link": "https://serpapi.com/search.json?engine=google_jobs&gl=my&google_domain=google.com&hl=en&location=Kuala+Lumpur%2C+Malaysia&q=software+engineer+in+the+last+3+days&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXEXJJGQJp1cJeTpXzaz3SYkxOBS6wyIWqdjgV-pxQpoqjH5JCzvvT6SxPLcleQBZrPIqveEpoi-H7zxrMzAUY-qSvEhyOHKMT7GYcQ6HiQT-iGm-wOboFkYJnDyMheqOEW2ahwQmaxr2NkuTj7KxQJz_vZJDk0Kw71btauPsDmFAAynU-Unff4l_OyWKeMT3YDiHYsN-T7tDV4owFV9w-p3WGlVFjXvKZ1cDUWBSvcMWk-EZe5VAj3fC0DRo6KalNpNxxsnxDOo-KcQl48XWgmjZAZIJd2SkccUWsB-AXoJBS1HWA1vZza6O26UvWZ1KUm8i9j0G8E0vCbw7S_iArgECfpgw"
+        },
+        {
+          "name": "Last week",
+          "parameters": {
+            "uds": "AE2AFgbf06ZzDvczg9XBG5Z3qflXSpanbqtbnvKv7zwW-AWS2ProhjebluxNpwRNT-nFEj98AAHHlDlKhZzW_8qIUJUaBBjDhh6iC1XcKf4SA-_bsMDC-rCAZ0qn73mx0vKdIxruKP0C0rNzRItFb5ahIMTosWw62Lsq1w7gG5G9DuDOczrwTrGE7Ensuxd-9IqCWP4Q55GV_h03KMWc1iO46pxrw8mp5USqoJH2BHapRFLng1HQbIyv1xLs8IDVsucqpmiHjbfjMznKzcAjYnCvJbPLaF2-C8bXX0YuMdBTM9tddJsugZ-xANBJVSavloZwfzJrFWD96ba-iOdQkPrhzFr6H0g8kCSYQTJuSsFA8WHeBUs-YlU",
+            "q": "software engineer in the last week"
+          },
+          "link": "https://www.google.com/search?sca_esv=e81d6517f99d42ba&gl=my&hl=en&sxsrf=AKL5yDgvh7AFA0fzKjFsGT5Rkzt-9aGzEg:1797055734215&q=software+engineer+in+the+last+week&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXSpanbqtbnvKv7zwW-AWS2ProhjebluxNpwRNT-nFEj98AAHHlDlKhZzW_8qIUJUaBBjDhh6iC1XcKf4SA-_bsMDC-rCAZ0qn73mx0vKdIxruKP0C0rNzRItFb5ahIMTosWw62Lsq1w7gG5G9DuDOczrwTrGE7Ensuxd-9IqCWP4Q55GV_h03KMWc1iO46pxrw8mp5USqoJH2BHapRFLng1HQbIyv1xLs8IDVsucqpmiHjbfjMznKzcAjYnCvJbPLaF2-C8bXX0YuMdBTM9tddJsugZ-xANBJVSavloZwfzJrFWD96ba-iOdQkPrhzFr6H0g8kCSYQTJuSsFA8WHeBUs-YlU&udm=8&sa=X&ved=2ahUKEwjwmrelms2YAxU2L1kFHb5iAFMQkbEKegQIHBAE",
+          "serpapi_link": "https://serpapi.com/search.json?engine=google_jobs&gl=my&google_domain=google.com&hl=en&location=Kuala+Lumpur%2C+Malaysia&q=software+engineer+in+the+last+week&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXSpanbqtbnvKv7zwW-AWS2ProhjebluxNpwRNT-nFEj98AAHHlDlKhZzW_8qIUJUaBBjDhh6iC1XcKf4SA-_bsMDC-rCAZ0qn73mx0vKdIxruKP0C0rNzRItFb5ahIMTosWw62Lsq1w7gG5G9DuDOczrwTrGE7Ensuxd-9IqCWP4Q55GV_h03KMWc1iO46pxrw8mp5USqoJH2BHapRFLng1HQbIyv1xLs8IDVsucqpmiHjbfjMznKzcAjYnCvJbPLaF2-C8bXX0YuMdBTM9tddJsugZ-xANBJVSavloZwfzJrFWD96ba-iOdQkPrhzFr6H0g8kCSYQTJuSsFA8WHeBUs-YlU"
+        },
+        {
+          "name": "Last month",
+          "parameters": {
+            "uds": "AE2AFgbf06ZzDvczg9XBG5Z3qflXIPsOOxZsKZRlVOd30LhNjW1PWB1WUAXgsUO08QqxT6DU-4G0qXhoCeSpsyfoJmPkwkpNJ7Sh2CaFEfHC8ZiUE-MbFbxSeuAPMbKMF3YNeNzZIFQkNhGnYpi1Eo1aD2eFLt-wEt1S6YVGYxUBef5_u8nlDFh04DzVBanjRFarWGD4iLTreIOqXvRyleICKuOc8GSVFRemvzjs-7FBdz5Yd4XDyU6hkVx_4pFckkQ4SCfY0IifAiB6dkR3PC56RnaoyknqBx_o0nDPEdNKLJtqnBtn-n8fiQ_lgK-5J8XkoXNu7GUdHvaoyzZATXozIiU1sVotsbG3xnbRH7VNjGlevLkBgoQ",
+            "q": "software engineer in the last month"
+          },
+          "link": "https://www.google.com/search?sca_esv=e81d6517f99d42ba&gl=my&hl=en&sxsrf=AKL5yDgvh7AFA0fzKjFsGT5Rkzt-9aGzEg:1797055734215&q=software+engineer+in+the+last+month&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXIPsOOxZsKZRlVOd30LhNjW1PWB1WUAXgsUO08QqxT6DU-4G0qXhoCeSpsyfoJmPkwkpNJ7Sh2CaFEfHC8ZiUE-MbFbxSeuAPMbKMF3YNeNzZIFQkNhGnYpi1Eo1aD2eFLt-wEt1S6YVGYxUBef5_u8nlDFh04DzVBanjRFarWGD4iLTreIOqXvRyleICKuOc8GSVFRemvzjs-7FBdz5Yd4XDyU6hkVx_4pFckkQ4SCfY0IifAiB6dkR3PC56RnaoyknqBx_o0nDPEdNKLJtqnBtn-n8fiQ_lgK-5J8XkoXNu7GUdHvaoyzZATXozIiU1sVotsbG3xnbRH7VNjGlevLkBgoQ&udm=8&sa=X&ved=2ahUKEwjwmrelms2YAxU2L1kFHb5iAFMQkbEKegQIHBAF",
+          "serpapi_link": "https://serpapi.com/search.json?engine=google_jobs&gl=my&google_domain=google.com&hl=en&location=Kuala+Lumpur%2C+Malaysia&q=software+engineer+in+the+last+month&uds=AE2AFgbf06ZzDvczg9XBG5Z3qflXIPsOOxZsKZRlVOd30LhNjW1PWB1WUAXgsUO08QqxT6DU-4G0qXhoCeSpsyfoJmPkwkpNJ7Sh2CaFEfHC8ZiUE-MbFbxSeuAPMbKMF3YNeNzZIFQkNhGnYpi1Eo1aD2eFLt-wEt1S6YVGYxUBef5_u8nlDFh04DzVBanjRFarWGD4iLTreIOqXvRyleICKuOc8GSVFRemvzjs-7FBdz5Yd4XDyU6hkVx_4pFckkQ4SCfY0IifAiB6dkR3PC56RnaoyknqBx_o0nDPEdNKLJtqnBtn-n8fiQ_lgK-5J8XkoXNu7GUdHvaoyzZATXozIiU1sVotsbG3xnbRH7VNjGlevLkBgoQ"
+        }
+      ]
+    }
+  ],
+  "jobs_results": [
+    {
+      "title": "Senior Software Engineer, Kuala Lumpur",
+      "company_name": "Finago",
+      "location": "Kuala Lumpur, Federal Territory of Kuala Lumpur",
+      "via": "Ats.talentadore.com",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=software+engineer&htidocid=qJlsapIC7OOWGl_gAAAAAA%3D%3D&hl=en-MY&shem=epsd1,esd2e,rimspwouoe,sdpie&shndl=37&shmd=H4sIAAAAAAAA_1WNMQ7CMAwAxdonMHlGpUFIDIAYKRKwlb1yi0mDUjtyUlFexveAsctNp7vsM8sOFbEThUoe6YVKcGTrmEhzuAzoEa5DHwaFJZylgUiobQfCcBKxnub7LqUQd8bE6AsbEybXFq30RpgaGc1TmvhHHbtfPHhMVK83q7EIbBfb0jFaAceTVw4l3UnRw41UXRJ9gzwmyhd6Qp51ugAAAA&shmds=v1_Ac3VAozwJsOH0oW_qWQ6-ffUQj8Ny8t7R3wbztQ6lPSaaSiC7g&source=sh/x/job/li/m1/1#fpstate=tldetail&htivrt=jobs&htiq=software+engineer&htidocid=qJlsapIC7OOWGl_gAAAAAA%3D%3D",
+      "thumbnail": "https://serpapi.com/images/i/iVBORw0KGgoAAAANSUhEUgAAADgAAAAZCAMAAABTqB2_AAAAY1BMVEUAAAD___8vLy_g4OBpaWn8_PxeXl7T09O7u7vOzs7v7--GhobDw8O4uLiurq7X19fn5-djY2N5eXkqKipPT0-bm5tZWVmmpqYZGRmRkZFzc3MNDQ08PDw2Njb29vYiIiJHR0cUEkGMAAABuklEQVQ4ja2U25abMAxFdbDBV66xuYUw_P9XjsT0oe0kq0NW9WAbrI1k-QiiQXk9oaCrFgCvM26XQV9eRr4MfqrTUHPExlhJuKiN3WQnu7jKPDi3PAPZBovHvZRVolEmaE5F5pooytw9Adu5IIuPGoEhRTsqSgDVmIgURg3DycjDN5AHi7kDiWMhQWjCcZ49YarPupXfQ_4F3mDleBhP8EDzU5CPNpxgI6EZ7H-UKg8HlyJmrk7HixvTr4oT5VuLm5vIswz3KS6rSyyNGM8Tv7iOV5alSOuTFP8JQulQ4nEZ5IsUaVzniLYQ7u9w_8-m-MdjTFEN1MctUnJKitgox90xKb6SlWVkdYpJWQp-5zdZmYoOVzhpK4cxQMUNJrNMVJlZQAb8eltYFVg0nEXWyjcPiymiqqAMcVOQtwN7RJZHhQoHkZ7Rs45iKAXsebOzVLPGxNu0CZyStJ6KJ6i4khhE1LeCO5Pa30BVf4Fa_JLIEx3_cQYBV-S-81SqqsHd-54FG5DzL5Aj7oHaXS8II-4S3KOhwfM3WChmpofCvtKHAftRi0WFaidyDW-UGzmUmcZSwPXN23kX_ASeghZPJd6-gwAAAABJRU5ErkJggg.png",
+      "extensions": [
+        "8 days ago",
+        "Full-time"
+      ],
+      "detected_extensions": {
+        "posted_at": "8 days ago",
+        "schedule_type": "Full-time"
+      },
+      "source_link": "https://ats.talentadore.com/apply/senior-software-engineer-kuala-lumpur/ZLnGLA",
+      "job_title": "Senior Software Engineer, Kuala Lumpur",
+      "description": "Node.js / TypeScript, C# .NET\n\nFinago is growing fast, and we’re not slowing down. With over 1,000 people and around 170,000 customers, we’re building the business software of tomorrow, and our team in Kuala Lumpur is a key part of it. And when we grow, so do you. Here, you’ll take on real responsibility, learn every day, and see the impact of your work. Ready to join the journey? We’re looking for a Senior Software Developer in Kuala Lumpur to help us get there. We'd like you to start as soon as possible in early 2027.\n\n🚀 This is where you come in\n\nAs a Senior Software Developer at Finago, you will be a key contributor in a product team with full responsibility for its part of the solution; from idea and development to production and operations. You'll work on systems design and architecture, be involved in critical technical decisions, and help build reliable, scalable systems that customers depend on every day. \n\nYou’ll join a modern engineering environment with a strong focus on quality, ownership, and learning. Our teams are autonomous with short decision paths, embrace AI-forward workflows and tooling, and follow a shift-left approach where testing and QA are built in from the start. \n\nWe value a culture where engineers take ownership, continuously learn, and improve how we work together — both in the code and in the way we build software.  \n\nYou will become part of our growing 50-person Finago KL team, which includes roles such as Tech Leads, Senior Software Developers, Software Developers, and Test Automation Engineers. You'll join Team Pluribus, a team of seven whose current focus is on single sign-on (SSO), enterprise integration and administration, and cross-product solutions. You'll work in close collaboration with colleagues across our Nordic offices in Finland, Sweden, and Norway, operating as one distributed engineering team. \n\n💡 What you’ll be working on \n\nDesigning and developing robust, scalable backend services and APIs \n\nBuilding solutions that span several Finago products, such as SSO and enterprise integrations \n\nContributing to systems design and architecture, and taking part in critical technical decisions \n\nWriting high-quality code with strong test coverage and a focus on security \n\nActively participating in code reviews and technical discussions \n\nCollaborating closely with the Tech Lead, Product Manager, Design, QA, and other product teams \n\nContinuously improving development processes, tools, and workflows, including AI-assisted ones \n\nThis is a permanent, full time position based at our office at Menara Binjai in Kuala Lumpur, Malaysia.\n\n💥 What will help you succeed \n\nWe’re looking for a Senior Software Developer who enjoys taking responsibility and thinking beyond individual tasks. To succeed in this role, we believe you: \n\nHave several years of experience as a software developer, with strong senior-level backend expertise \n\nHave hands-on experience with both Node.js/TypeScript and C# .NET \n\nEnjoy understanding how systems fit together, not just solving isolated tickets \n\nHave worked on enterprise systems, and ideally have experience with system design and architecture \n\nTake ownership of quality, stability, and long-term maintainability \n\nAre pragmatic when working with technical constraints and legacy systems \n\nCollaborate easily across time zones, product teams, and stakeholders \n\nShare knowledge, handle feedback and differing views constructively, and contribute positively to the team \n\n🛠️ Technologies you'll work with \n\nTypeScript / Node.js, C# .NET, Go \n\nRelational databases and NoSQL \n\nMicroservices and distributed systems \n\nKubernetes, CI/CD, and modern DevOps tooling \n\nCloud platforms such as AWS and Azure \n\n🌟 Why you’ll love working with us \n\n💜 Be part of a team on the move: Work with over 1,000 passionate teammates across Finland, Sweden, Norway, Iceland and Malaysia, at a friendly and flexible tech company that ranks in the top 15% of the world’s most sustainable companies, according to EcoVadis. \n\n💜 Own your path: Grow in the direction that fits your ambitions, with a yearly individual development budget, unlimited access to LinkedIn Learning and plenty of room to bring new ideas and try things out. \n\n💜 Share in our success: Everyone at Finago is part of our ownership program and our bonus program, so when we do well, we do well together. \n\n💜 Benefits to support you, every day: A monthly allowance for lunch and phone expenses, complimentary gym access and monthly season parking, Spot-on bonuses for outstanding achievements, a referral bonus, gifts for milestone birthdays and work anniversaries, and a daily allowance when you travel to our Nordic offices.  \n\n💎 \"Working at Finago has been a really positive experience for me. The company truly respects work life balance through hybrid work and flexible hours. There is a strong culture of trust with no micromanaging, along with great support from my manager and colleagues. I’ve also really enjoyed the exposure to Nordic work culture. Overall, this is a motivating place to build a long term career.\" Bong Kang Zheng, Tech Lead\n\n👇 Apply today \n\nWe’re eager to connect with great people, so don’t wait until the last day to send us your application! Apply as soon as possible, because we might kick off the screening process already during the application period. \n\nHere’s how our recruitment process goes: \n\nInitial Screening: getting to know each other better  \n\nFirst Interview: technical interview and opportunity to dive even deeper into the role with the future line manager \n\nPersonality assessment: show us who you are, how you think and how you’d approach the role \n\nSecond Interview: meeting with our Director of Engineering \n\nOffer & Contract: time to make it official  \n\nAny questions on your mind regarding the process? Reach out to us anytime at careers@finago.com, we’re happy to help. If you need any adjustments or support during the recruitment process, just let us know at careers@finago.com. \n\nPlease note: To ensure compliant and secure processing of personal data, we don’t accept or process any applications via email. All applications must be submitted through our recruitment portal.",
+      "apply_options": [
+        {
+          "title": "Ats.talentadore.com",
+          "link": "https://ats.talentadore.com/apply/senior-software-engineer-kuala-lumpur/ZLnGLA?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "JobLeads",
+          "link": "https://www.jobleads.com/my/job/senior-software-engineer-kuala-lumpur--kuala-lumpur--e64eb848ee6b0883b6d738a163ef3857d?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Trabajo.org",
+          "link": "https://my.trabajo.org/job-4073-4482dc2a69e8d5ea797f70195eccf8d3?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "BeBee",
+          "link": "https://bebee.com/my/jobs/senior-software-engineer-eai-c-unix-rapsys-technologies-pte-ltd-kuala-lumpur--techmap_my_55100323030?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        }
+      ],
+      "job_id": "eyJqb2JfdGl0bGUiOiJTZW5pb3IgU29mdHdhcmUgRW5naW5lZXIsIEt1YWxhIEx1bXB1ciIsImNvbXBhbnlfbmFtZSI6IkZpbmFnbyIsImh0aWRvY2lkIjoicUpsc2FwSUM3T09XR2xfZ0FBQUFBQT09IiwidXVsZSI6IncrQ0FJUUlDSUJTM1ZoYkdFZ1RIVnRjSFZ5TEVabFpHVnlZV3dnVkdWeWNtbDBiM0o1SUc5bUlFdDFZV3hoSUV4MWJYQjFjaXhOWVd4aGVYTnBZUSIsImdsIjoibXkiLCJobCI6ImVuIiwiZmMiOiJFc3dCQ293QlFVUkVZbGRsWW5GbFREbE1URlJQYVhoNWFFOHlUSGcyYjNvdFVsZEhjekJ6YXpneVQwbzVNR2xTTTBSWE0ybFJTV1ZqTlVNMlExOTFkMmRXUkVkVWFtczBOVXg1ZFU1VlRXRmlWRGd5VlVoSFkzazRiVVJoV2xwVE16Y3lkR3RGWm1GRGJUWk9UV013YTJ4QlZXZEpXbTR4U0hKVlkyNVBlVzVYV1UxUlZHSkhjRXhYT1cxUVJYTlBXVEFTRnpsMVVXTmhYMFJJUkV4aVpUVk9iMUIyYzFkQ2JVRlZHaUpCU0U0d1JUZEhiVGRNUm5KeGRHcFRjRFJTVGtZM2VFeGpOV0pIYm5GWlVrUm4iLCJmY3YiOiIzIiwiZmNfaWQiOiJxSmxzYXBJQzdPT1dHbF9nQUFBQUFBPT0ifQ=="
+    },
+    {
+      "title": "Lead Software Engineer, Hands-On Product & Systems",
+      "company_name": "Doit",
+      "location": "Petaling Jaya, Selangor",
+      "via": "JobLeads",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=software+engineer&htidocid=OZTJNq_AhbLa-2UwAAAAAA%3D%3D&hl=en-MY&shem=epsd1,esd2e,rimspwouoe,sdpie&shndl=37&shmd=H4sIAAAAAAAA_xXNOwrCQBAAUGxzBBunshDNimCjreIHQSEHCJNk3KysM2FnxORI3lJtXvuyzyg7XQgbKORub0wEe_aBidIcjsiNLq4MtyTNqzaYQjGo0VNhAWepQAlT3YIwHER8pPG2Net045xqzL0aWqjzWp5OmCrp3UMq_VNq-6u6iEblar3s8479bLKTYBB-HRnGwB7OOOAcCorIXtIXGp8BIawAAAA&shmds=v1_Ac3VAoyx5t2Qc6SU-vCAuAWGQI8Mbgb6b_umw4MgpDPBHmVzcg&source=sh/x/job/li/m1/1#fpstate=tldetail&htivrt=jobs&htiq=software+engineer&htidocid=OZTJNq_AhbLa-2UwAAAAAA%3D%3D",
+      "extensions": [
+        "5 days ago",
+        "RM 180K–RM 300K a year",
+        "Full-time"
+      ],
+      "detected_extensions": {
+        "posted_at": "5 days ago",
+        "salary": "RM 180K–RM 300K a year",
+        "schedule_type": "Full-time"
+      },
+      "source_link": "https://www.jobleads.com/my/job/lead-software-engineer-hands-on-product-systems--petaling-jaya--e83a387831b8ee137062f4d28ab75128c",
+      "job_title": "Lead Software Engineer, Hands-On Product & Systems",
+      "description": "Doit is seeking a Lead Engineer in Petaling Jaya to take technical ownership of complex products and raise the engineering bar. The hands-on role combines system design and architecture with coding, code reviews, debugging and delivery of major initiatives from idea through production.\n\nYou will build scalable, reliable systems, mentor engineers, make technical decisions and work with engineering, product, design and AI teams.",
+      "apply_options": [
+        {
+          "title": "JobLeads",
+          "link": "https://www.jobleads.com/my/job/lead-software-engineer-hands-on-product-systems--petaling-jaya--e83a387831b8ee137062f4d28ab75128c?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        }
+      ],
+      "job_id": "eyJqb2JfdGl0bGUiOiJMZWFkIFNvZnR3YXJlIEVuZ2luZWVyLCBIYW5kcy1PbiBQcm9kdWN0IFx1MDAyNiBTeXN0ZW1zIiwiY29tcGFueV9uYW1lIjoiRG9pdCIsImh0aWRvY2lkIjoiT1pUSk5xX0FoYkxhLTJVd0FBQUFBQT09IiwidXVsZSI6IncrQ0FJUUlDSUJTM1ZoYkdFZ1RIVnRjSFZ5TEVabFpHVnlZV3dnVkdWeWNtbDBiM0o1SUc5bUlFdDFZV3hoSUV4MWJYQjFjaXhOWVd4aGVYTnBZUSIsImdsIjoibXkiLCJobCI6ImVuIiwiZmMiOiJFc3dCQ293QlFVUkVZbGRsWWtRNFdqZHNlVFV0TVRWMVVsWTFObkphTFV4RU9GbDBSRUo1ZVZBNVdVVmxOV0ZtZVZwaVpsRmtMV1pHYVVjNFdsVXlOVlpGYldsbk0weGFObkJ0VjJ0b2VpMXZiRFo2U1d3eVEydE1WMGd0VEVSMWJXbDZSV0ZCU1c5SlIxUkxTRFY0U1VNemNFSkhlR05LUkZwU1oxaGlVRFp0TmxCdFMyeFhiMlZ4V1ZKdmFrZEJUVUlTRnpsMVVXTmhYMFJJUkV4aVpUVk9iMUIyYzFkQ2JVRlZHaUpCU0U0d1JUZEZNVzQyTTNsaE1XZDZjVlpLYTAxNlgxQXlibWxKU1dzNFdUSjMiLCJmY3YiOiIzIiwiZmNfaWQiOiJPWlRKTnFfQWhiTGEtMlV3QUFBQUFBPT0ifQ=="
+    },
+    {
+      "title": "Senior Lead Software Engineer",
+      "company_name": "HMI Managed Healthcare",
+      "location": "Kuala Lumpur, Federal Territory of Kuala Lumpur",
+      "via": "LinkedIn",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=software+engineer&htidocid=WMyO-cG3O5_nTdnTAAAAAA%3D%3D&hl=en-MY&shem=epsd1,esd2e,rimspwouoe,sdpie&shndl=37&shmd=H4sIAAAAAAAA_1WNMQ6CQBAAY8sTrLY2yhmjjdYqKFTYkwWW48xxS_aOiJ_zbUppM9VkJvoson1BzrBARthAwW14oRCcnTaOSGADN67AE0rdATu4MmtLy1MXwuCPSnlvY-0DBlPHNfeKHVU8qSdXfkbpu19usBio3B22Uzw4vUqTPIUcHWpqICG0oavnqXFwH9EiZGM_jLKGCzUkaOFBIiawvIHbP-UL3FP_xcEAAAA&shmds=v1_Ac3VAoxW-j1ejhVKFcV3Rfp7n2rvreWRGwJJZxAl5e9BPLgQRA&source=sh/x/job/li/m1/1#fpstate=tldetail&htivrt=jobs&htiq=software+engineer&htidocid=WMyO-cG3O5_nTdnTAAAAAA%3D%3D",
+      "thumbnail": "https://serpapi.com/searches/6b1ce4f4bad3e1fb58c084c8/images/C-mFKTgGBAFxR3lGYhaehTDxOcLLhT2bKxVAkoQTeFE.jpg",
+      "extensions": [
+        "5 days ago",
+        "Full-time"
+      ],
+      "detected_extensions": {
+        "posted_at": "5 days ago",
+        "schedule_type": "Full-time"
+      },
+      "source_link": "https://my.linkedin.com/jobs/view/senior-lead-software-engineer-at-hmi-managed-healthcare-4498409247",
+      "job_title": "Senior Lead Software Engineer",
+      "description": "Lead the design of a new healthcare claims platform built from the ground up, with AI built in from day one.\n\n\n\n\nAt MHC Medical Network, we build and run the software behind third-party administration (TPA) of medical and employee benefits: claims, policy administration, enrolment, and our provider and panel clinic network.\n\n\n\n\nWe're now building the Digital TPA system, a new platform that will replace our current core systems. We're looking for a Senior Software Engineer to lead the technical design of its features, mentor the engineers around them, and write and review code every day.\n\n\n\n\nWhat you'll do\n\n 🔹 Design, build and test Digital TPA features end to end, covering the database, the APIs and the user screens\n\n 🔹 Lead technical design and break work down into clear tasks for the squad\n\n 🔹 Mentor and review the work of junior and mid-level engineers, and be their go-to person for technical questions\n\n 🔹 Build integrations with insurers, brokers and clinic systems through APIs and file exchanges\n\n 🔹 Bring AI into our products, such as claim checking and document reading, and build the screens staff use to review the AI results\n\n 🔹 Keep today's core systems running well: fix production issues within agreed timelines and deliver change requests\n\n 🔹 Map existing business rules, write data migration scripts, and run reconciliation and parallel-run checks before each module goes live\n\n 🔹 Write unit and integration tests and work with QA on Playwright automation\n\n 🔹 Work closely with business analysts, QA and operations users so what we build solves the real problem\n\n\n\n\nWhat you'll bring\n\n ✔️ 6+ years of professional software development\n\n ✔️ Strong hands-on skills in Python, TypeScript or Java\n\n ✔️ Experience building REST APIs on relational (SQL) databases\n\n ✔️ Experience with React or Angular, or strong back-end depth if you're back-end focused\n\n ✔️ A track record of leading technical design and mentoring other engineers\n\n ✔️ Good habits in testing, Git and code reviews\n\n ✔️ Confidence reading and safely changing code in a live business system\n\n ✔️ The ability to explain technical issues clearly to non-technical colleagues\n\n ✔️ A degree in Computer Science, Engineering or a related field, or equivalent experience\n\n\n\n\nBonus points\n\n ➕ Experience in TPA, insurance, healthcare claims or employee benefits\n\n ➕ System or data migration experience, including parallel runs\n\n ➕ Experience calling LLM or AI services from an application\n\n ➕ Playwright or other test automation\n\n ➕ Azure or another cloud platform\n\n ➕ Awareness of PDPA or other data protection rules\n\n\n\n\nWhy join us\n\n ✨ Shape the architecture of a new core platform, not just maintain an old one\n\n ✨ Work directly with our Engineering Lead (AI) on AI-powered products\n\n ✨ Use AI coding assistants as part of your daily workflow\n\n ✨ A small, collaborative squad where your input on design actually counts\n\n ✨ Medical insurance coverage [+ add annual leave, hybrid arrangement and other benefits]\n\n\n\n\n📍 Menara IGB, Mid Valley City, Kuala Lumpur\n\n\n\n\n#hiring #softwareengineer #kualalumpur #python #typescript #java #healthtech #KLjobs",
+      "apply_options": [
+        {
+          "title": "LinkedIn",
+          "link": "https://my.linkedin.com/jobs/view/senior-lead-software-engineer-at-hmi-managed-healthcare-4498409247?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Trabajo.org",
+          "link": "https://my.trabajo.org/job-5053-fd43fd7f568be4efed91069cd3e5ada0?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Jobrapido.com",
+          "link": "https://my.jobrapido.com/jobpreview/4259404985042731008?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "BeBee",
+          "link": "https://bebee.com/my/jobs/senior-lead-software-engineer-hmi-managed-healthcare-kuala-lumpur--techmap_my_4498409247?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        }
+      ],
+      "job_id": "eyJqb2JfdGl0bGUiOiJTZW5pb3IgTGVhZCBTb2Z0d2FyZSBFbmdpbmVlciIsImNvbXBhbnlfbmFtZSI6IkhNSSBNYW5hZ2VkIEhlYWx0aGNhcmUiLCJodGlkb2NpZCI6IldNeU8tY0czTzVfblRkblRBQUFBQUE9PSIsInV1bGUiOiJ3K0NBSVFJQ0lCUzNWaGJHRWdUSFZ0Y0hWeUxFWmxaR1Z5WVd3Z1ZHVnljbWwwYjNKNUlHOW1JRXQxWVd4aElFeDFiWEIxY2l4TllXeGhlWE5wWVEiLCJnbCI6Im15IiwiaGwiOiJlbiIsImZjIjoiRXN3QkNvd0JRVVJFWWxkbFdqbDFZbkowUVhveGRrVXhSR05PUzNObFNWRnVRVmswTTFoQlJFTmtkbXg2VGkxNk5FaHZiR3hrZUhaSWNVa3RSR1ZJTmtONGVWcE5VWEZDTFZoc2RYQlZNbEZ4V21wbmJuQnhZVVpNVTA5ZmFtWllaWEZIVGtOSGIzVmZZWGhLU25VM2R6RklPV2w1T0ZoRlNIbzVVbTFKZHprMkxVcFViMGR5VUZaeGFEQmxkM3AyTjJFU0Z6bDFVV05oWDBSSVJFeGlaVFZPYjFCMmMxZENiVUZWR2lKQlNFNHdSVGRJT0c1MU5XdElYMHBTU1haZk5HRlhRblp1TlZaSmRIWndjVmRuIiwiZmN2IjoiMyIsImZjX2lkIjoiV015Ty1jRzNPNV9uVGRuVEFBQUFBQT09In0="
+    },
+    {
+      "title": "Java Software Engineer(5-8 Years Backend Experience) Up to RM9k",
+      "company_name": "TechStreet",
+      "location": "Kuala Lumpur, Federal Territory of Kuala Lumpur",
+      "via": "Indeed",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=software+engineer&htidocid=h2tQ194L2wi04u2dAAAAAA%3D%3D&hl=en-MY&shem=epsd1,esd2e,rimspwouoe,sdpie&shndl=37&shmd=H4sIAAAAAAAA_1XNsU4CQRCH8djyCFb_Ug3cGRMShdCQoAlqI0hiReaW4W5h2dnMzunxnjwQUNp81S_5eqeb3mpOv4SFbO2PlDGLtY_MejccPOOHSTOm5PYcN5h1idVzdHyP7wQTfH2-7DHAXCrkC3UNJOJNpA58O27MUh6VZc6hqLOReVc4OZQSuZKu3EmVr1nn5vJNgYzXT8PHrkixfpgs2TULU2aDj3hvKRA-2kNqtY9X3rBSwJJVvYkeIdt_5Ax9sQ7W1wAAAA&shmds=v1_Ac3VAozNb0XClyaFroee78e9YouQxa3I14XoK5F34pEgygD04w&source=sh/x/job/li/m1/1#fpstate=tldetail&htivrt=jobs&htiq=software+engineer&htidocid=h2tQ194L2wi04u2dAAAAAA%3D%3D",
+      "thumbnail": "https://serpapi.com/images/i/iVBORw0KGgoAAAANSUhEUgAAADgAAAA4CAMAAACfWMssAAAAdVBMVEX___8AFpH7_P0AAI0AI5QAG5IAKpbu8fcAH5PW3OsAJZX09_tygrkAIZTM0ubI0OV1h70AL5eBkcKqtdW0vtro7PRIYqy-x99me7eXpMxacLNieLemsNM6WKgACI-bqc-OnskRP54sUKRRaa8ANZojRqDf5fFmIVt7AAABXklEQVRIie1S246DIBAdRASkgMqtXmp1a_3_T1zoPqw17UtfNtl4QrhM5uQwZwbgwIEDB_4E2We01ne-_UDN67grvY3RN6li--oFtDu9gMNLYs82D8uhJWh4ShiQeUm8jBszrnEhZDMFVK8poBSYRFyDeqTxwB-_1_yJKFJtNkA1ThijCtZ5xMVZGugxwrUC9xXPC4WBjPh2Qb_ELF1tI071zNVCnM8bavLCTqiBdSnhwgJYcnOoDq6v0XPfMoTEiVmAjmk5JxNycy8cFRW7ll5QcWetbGJevicWuTiR-OdeGuljoGXDshRS1ndTLDmTi59Ysmt5S2Q6T4rnpJh6tq7Ex7HKnGFREcq3RMI72VArf2rMmtGlGqknlMQaz8WOCAxBhVVUwiudo5kNttHVkoxTcrUYywAmutp5vCNyDiLNCo1bpoOAkKU-hsfkcatTuouT4tTLuThw4MCB_4VvP6QU660Rgi4AAAAASUVORK5CYII.png",
+      "extensions": [
+        "9 days ago",
+        "RM 6K–RM 9K a month",
+        "Full-time"
+      ],
+      "detected_extensions": {
+        "posted_at": "9 days ago",
+        "salary": "RM 6K–RM 9K a month",
+        "schedule_type": "Full-time"
+      },
+      "source_link": "https://malaysia.indeed.com/viewjob?jk=f768e13573f6ed1d",
+      "job_title": "Java Software Engineer(5-8 Years Backend Experience) Up to RM9k",
+      "description": "About This Role\n\n\n\n Deliver technical excellence.\n Contribute to the translation of business requirements into well-architected software solutions.\n Participate and at times facilitate technical discussions with the team.\n Adhere and contribute to platform related technical standards and processes.\n Develops data integration, migration, and deployment strategies.\n Deliver applications in accordance with relevant IT policies and procedures.\n Adhere to company’s Software Development Life Cycle (SDLC).\n Identify and solve complex problems collaboratively.\n Contribute to the technical training & development of the team.\n\nWhy You’ll Love Working With the Company:✨\n\n\n\n Up to 24 Days Annual Leave\n Flexible & Hybrid Working\n Performance Bonus\n Enhanced EPF Contributions\n Comprehensive Insurance Coverage\n Training & Development (In-House & External)\n Travel Allowance & Expense Benefits\n Company Trips & Team Events\n Long Service Rewards\n Individual Expenses Benefits\n Take your career to the next level, join us and make an impact!\n OKU candidates with physical (mobility-related) disabilities or hearing impairment are encouraged to apply.\n\nWhat You’ll Do\n\n\n\n • Deliver technical excellence.\n • Contribute to the translation of business requirements into well-architected software solutions.\n • Participate and at times facilitate technical discussions with the team.\n • Adhere and contribute to platform related technical standards and processes.\n • Develops data integration, migration, and deployment strategies.\n • Deliver applications in accordance with relevant IT policies and procedures.\n • Adhere to company’s Software Development Life Cycle (SDLC).\n • Identify and solve complex problems collaboratively.\n • Contribute to the technical training & development of the team.\n\nWhat You’ll Need\n\n\n\n • Any RDBMS and NoSQL\n • Code Version Control tools (GIT)\n • Basic of DevOps (CI/CD, Docker, Kubernetes)\n • Basic of Cloud platform (Services like Kubernetes, API Gateway)\n • Basic of Event Bus (confluent - Kafka)\n Personal Traits\n • Excellent problem analysis skills. Innovative and creative in developing solutions.\n • Strong verbal and written communication skills\n • Strong emphasis on teamwork and collaboration to deliver business value.\n • Passionate about delivery of quality software\n Who we are looking for:\n Technical Skills\n • Strong background in design/development (functional and non-blocking programming) and support of large web-based systems, complete software product lifecycle exposure\n • Strong culture on Software Testing (Unit Test, TDD, BDD)\n • 5-8 years of Back End development experience\n • Experience and affinity with Agile development methodologies (Scrum, Kanban)\n • Strong background in design/development of Java/Spring Boot based systems.\n • Strong understanding of environment management, release management, code versioning, engineering best practices, and deployment methodologies\n Must have Experience with:\n • Java 17+ and above\n • RESTful APIs and Microservices development (Spring Boot, Spring Cloud)\n • TDD/BDD (JUnit, Mockito and cucumber)\n • Strong sense of drive and commitment\n • Strong sense of personal accountability\n • Works well in a dynamic environment.\n Education\n • Bachelor’s in computer science, Computer Engineering or equivalent/higher\n\nBenefits\n\n\n\n Health Insurance\n Performance Bonus\n Flexible Hours\n Learning Budget\n\nPay: RM6,000.00 - RM9,000.00 per month\n\n\nBenefits:\n\n\n\n Additional leave\n Flexible schedule\n Opportunities for promotion\n Professional development\n\nWork Location: In person",
+      "apply_options": [
+        {
+          "title": "Indeed",
+          "link": "https://malaysia.indeed.com/viewjob?jk=f768e13573f6ed1d&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "JobLeads",
+          "link": "https://www.jobleads.com/my/job/java-software-engineer-5-8-years-experience-up-to-rm9k--kuala-lumpur--e44b24de8230403018b491c47103219dc?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Trabajo.org",
+          "link": "https://my.trabajo.org/job-5053-6c4f15bbe8bd64a31b865f8031e09b60?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "BeBee",
+          "link": "https://bebee.com/my/jobs/java-software-engineer-up-to-rm9k-techstreet-kuala-lumpur--t7xk-1022021921?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        }
+      ],
+      "job_id": "eyJqb2JfdGl0bGUiOiJKYXZhIFNvZnR3YXJlIEVuZ2luZWVyKDUtOCBZZWFycyBCYWNrZW5kIEV4cGVyaWVuY2UpIFVwIHRvIFJNOWsiLCJjb21wYW55X25hbWUiOiJUZWNoU3RyZWV0IiwiaHRpZG9jaWQiOiJoMnRRMTk0TDJ3aTA0dTJkQUFBQUFBPT0iLCJ1dWxlIjoidytDQUlRSUNJQlMzVmhiR0VnVEhWdGNIVnlMRVpsWkdWeVlXd2dWR1Z5Y21sMGIzSjVJRzltSUV0MVlXeGhJRXgxYlhCMWNpeE5ZV3hoZVhOcFlRIiwiZ2wiOiJteSIsImhsIjoiZW4iLCJmYyI6IkVzd0JDb3dCUVVSRVlsZGxZazlMVm5vd1YwTnNabEl5UWtwa2JVUjNTRTVRWmsxMWFFVkNhMnROVG5kRGJHaE9lbk5tY1RKT1p6VXhTWHBIUWxaNlV6SlplV1I2ZVRWeExWQjJTVnBpYmtSUGJYUk1aakZaV0VSdWFGSlVPR1YzVUUxalpVbEdXVUp0TTFKYVFrRnhiMnh1ZWpBeWVuRk1VbkZHT1RGU1ZYQlNZVlpyTjJveWQxYzJhekJ3WkZnM1VVWVNGemwxVVdOaFgwUklSRXhpWlRWT2IxQjJjMWRDYlVGVkdpSkJTRTR3UlRkRlZ6bDFRV1V5VFRWRU9GOVNYMlpGVjBKc1ZFUm9jMGRSZFVoUiIsImZjdiI6IjMiLCJmY19pZCI6ImgydFExOTRMMndpMDR1MmRBQUFBQUE9PSJ9"
+    },
+    {
+      "title": "Junior Software Engineer",
+      "company_name": "Digital Omnis Consulting",
+      "location": "Kuala Lumpur, Federal Territory of Kuala Lumpur",
+      "via": "Trabajo.org",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=software+engineer&htidocid=uyYFX_Kz3zQXph2CAAAAAA%3D%3D&hl=en-MY&shem=epsd1,esd2e,rimspwouoe,sdpie&shndl=37&shmd=H4sIAAAAAAAA_1XMsU7DQAyAYbH2EZg8I8hVSCx0bGmlpFIH2KNL6lyMLnZk-9TwbLxcw8jyT5_-ze_DJtSFSRQ-ZfBbVIQPTsSICi9QSweGUfsRhOEkkjI-7kb32d5DMMtVMo9OfdXLFISxkyV8S2d_aW1cd3OOju3r23apZk5PzYESecxwmZgM9sJWshMnIIamxBzhXKa56DMc8Yq6yi9UJRf9ARn-kTtcZY0ivgAAAA&shmds=v1_Ac3VAowjFu2ylD6lkZHYHtQYodPyOZtcTH6tbfXquC2P8ZfWig&source=sh/x/job/li/m1/1#fpstate=tldetail&htivrt=jobs&htiq=software+engineer&htidocid=uyYFX_Kz3zQXph2CAAAAAA%3D%3D",
+      "extensions": [
+        "6 days ago",
+        "Full-time"
+      ],
+      "detected_extensions": {
+        "posted_at": "6 days ago",
+        "schedule_type": "Full-time"
+      },
+      "source_link": "https://my.trabajo.org/job-2267-97e261eac2ef07fbf726e958cec665bc",
+      "job_title": "Junior Software Engineer",
+      "description": "We are looking for a passionate and motivated Junior Software Engineer to join our software development team, working on enterprise applications for the financial services industry.\n\nThe successful candidate will have the opportunity to work alongside experienced software engineers, business analysts and project managers to develop, enhance and maintain enterprise-grade applications.\n\nKey Responsibilities\n\nDesign, develop, enhance and maintain Java-based enterprise applications.Develop backend services and RESTful APIs using Java and Spring Boot.Analyse business and technical requirements and translate them into reliable software solutions.Write clean, maintainable and efficient code in accordance with established coding standards and best practices.Perform unit testing, debugging, troubleshooting and defect resolution.Support System Integration Testing (SIT), User Acceptance Testing (UAT) and production deployments.Collaborate with technical leads, business analysts, QA engineers and other project stakeholders throughout the software development lifecycle.Prepare and maintain relevant technical documentation.Participate in code reviews and continuously improve technical knowledge and development skills.Ensure application development complies with enterprise security and quality standards. RequirementsBachelor's Degree or Diploma in Computer Science, Software Engineering, Information Technology or a related discipline.Preferably at least 1 year of software development experience involving banking, insurance or other financial institution-related systems.Fresh graduates with strong Java programming fundamentals are also encouraged to apply.Knowledge of Java, object-oriented programming (OOP) and software development principles.Knowledge of Spring Boot, Spring Framework and RESTful API development.Familiarity with relational databases and SQL, such as MySQL, Oracle or Microsoft SQL Server.Familiarity with Git or other source code version control tools.Strong analytical, problem-solving and troubleshooting skills.Good communication and interpersonal skills.Willingness to learn, take ownership of assigned tasks and work collaboratively in a team environment. Added AdvantagesExperience in insurance systems or financial services applications.Knowledge of microservices architecture and system integration.Knowledge of Maven, Jenkins, Docker or Kubernetes.Exposure to AWS or other cloud platforms. What We OfferOpportunity to work on large-scale enterprise projects within the insurance and banking services industry.Hands-on exposure to modern software development technologies and enterprise system architecture.Technical guidance and mentorship from experienced software engineers and technical leads.Opportunities for professional development and career advancement.#J-18808-Ljbffr",
+      "apply_options": [
+        {
+          "title": "Trabajo.org",
+          "link": "https://my.trabajo.org/job-2267-97e261eac2ef07fbf726e958cec665bc?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "LinkedIn",
+          "link": "https://my.linkedin.com/jobs/view/junior-software-engineer-at-rovasolution-4500131230?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "JobLeads",
+          "link": "https://www.jobleads.com/my/job/junior-software-engineer--kuala-lumpur--ec98a13b551c4082130162a2271b04279?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Share Your Knowledge | Questions And Answers About Education",
+          "link": "https://askkokyq.blogspot.com/?jobs=en-job-junior-software-engineer-1779998230798&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        }
+      ],
+      "job_id": "eyJqb2JfdGl0bGUiOiJKdW5pb3IgU29mdHdhcmUgRW5naW5lZXIiLCJjb21wYW55X25hbWUiOiJEaWdpdGFsIE9tbmlzIENvbnN1bHRpbmciLCJodGlkb2NpZCI6InV5WUZYX0t6M3pRWHBoMkNBQUFBQUE9PSIsInV1bGUiOiJ3K0NBSVFJQ0lCUzNWaGJHRWdUSFZ0Y0hWeUxFWmxaR1Z5WVd3Z1ZHVnljbWwwYjNKNUlHOW1JRXQxWVd4aElFeDFiWEIxY2l4TllXeGhlWE5wWVEiLCJnbCI6Im15IiwiaGwiOiJlbiIsImZjIjoiRXN3QkNvd0JRVVJFWWxkbFdtZHRNV2huVnpSd1VqZEtTMjAwTjJGUU9UUkdabVJJTm1STk16UldjbmhvVjBSS2FFdHJVVzQ0VVdKdE5rcFZlbU5oVFRoR09IRlNlV3g0U0MxR0xYcFpkMTh4U1MxR1FqRm5TVkJ4ZWtkVWRGZHhiMUJqVkU1aWQzbzBjRVJsYTE5ek5UWnBVV0poTTI5WGFsbGtaV05oTTBoV1VUSk5Ta3RKVmxadFJrWlZha04yZWtVU0Z6bDFVV05oWDBSSVJFeGlaVFZPYjFCMmMxZENiVUZWR2lKQlNFNHdSVGRGU1RsM2RIaENaRFZEVFV4VFNrSndlSFJvY1RCaFEyTllXbVZuIiwiZmN2IjoiMyIsImZjX2lkIjoidXlZRlhfS3ozelFYcGgyQ0FBQUFBQT09In0="
+    },
+    {
+      "title": "senior python & django software engineer.",
+      "company_name": "Randstad",
+      "location": "Kuala Lumpur, Federal Territory of Kuala Lumpur",
+      "via": "Jooble",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=software+engineer&htidocid=O2L2ZKZVz9vPudiKAAAAAA%3D%3D&hl=en-MY&shem=epsd1,esd2e,rimspwouoe,sdpie&shndl=37&shmd=H4sIAAAAAAAA_1WMMQ7CMAwAxcoTmDwxIGgREgtdmEACJsSO3NZNUgU7slMBf-NxlJHlprubfibTvREHUUjv7IVhDm2P7ARMuvxEJSB2gYm0gBWcpAYj1MbD6B5FXKRZ5XNOtitLs1g4y5hDUzTyKIWpllfZS20_3M2PvxQx032zXb-KxG5RXZHbsWkhMJwHjAiX4ZEGXcKBWlKMcCPVkEXfIN2f8gX8BMz5vwAAAA&shmds=v1_Ac3VAow7l0RGlmHqqcH65c2yUjvF2QYZy5J5NqjW_rNyXw7AHg&source=sh/x/job/li/m1/1#fpstate=tldetail&htivrt=jobs&htiq=software+engineer&htidocid=O2L2ZKZVz9vPudiKAAAAAA%3D%3D",
+      "thumbnail": "https://serpapi.com/images/i/iVBORw0KGgoAAAANSUhEUgAAADgAAAA4CAMAAACfWMssAAAAY1BMVEUgddn___8Aa9cbc9nz9vzu9PwNcNgAbtjH1vM_hd0Aada5zvCPsukAZ9aStOmLsOjY5PcAZNUAYNVwnuPM2vQue9syftulwe2-0vFRi97m7vp3o-RZkuCvyO-euupomOGBqud6eZL2AAAB8UlEQVRIie2W23KjMAyGLR8kwGDMOZx5_6esSJsGk20z7dXObv4ZRmDxGWEZCSFe-uuE8iB84lf3cVXV0V25PHMyP7jr6k5iCkfZJOQSG7jTe0iYwzfkiYP8azAgz1wApvAl-cAdQ1VNfFTl7-TO-SpwN8dlDYRZfSN3rs4w9D-m63Oe9iPaa5ztN3eeJTUDHVHHRj-k9RloiMzvQMRfgr9-4gv8J0CNqH8K0oWLkkW0XMQu9ANQEJdB-jT_n55WEtX-cbhpnpENrNdbVJDIxLiwK3HV-yh870apHdyLZeXltYC-jyYmPYKIk6A-lkIh9S0bvkBYk7gX5HSmENmplIz78ghiOhhwoGEg642GOWl5s3mYLgDRwNtunnYnogc96LBbLVkclwlsM6zFCMIPMotghKkQ0ukC-7ZEGDtoCndqOomQ1TzrZR4yoWCCnFQMKwyT5FATJUd2Om-lSIL-mJqMIpidWaznVs3ghryqU1tzJ2BQeuicdsNMotAnUMBYlDewNzaTFS9O6QCdLnmOotTLZSioDULlSUkPWwS3J-bQpRoqu3mTVLCM4Lcauh6izQT9ce34lS7ejeu2p9fGcvNR38Wzt60i55c48ulWybX2VT4d-yPthyTkhPElKf5BIUX7kNq_yv0MkbeIvJqXXhJvOGwdGLi_5QEAAAAASUVORK5CYII.png",
+      "extensions": [
+        "5 days ago",
+        "Full-time"
+      ],
+      "detected_extensions": {
+        "posted_at": "5 days ago",
+        "schedule_type": "Full-time"
+      },
+      "source_link": "https://my.jooble.org/jdp/6393091291941931405",
+      "job_title": "senior python & django software engineer.",
+      "description": "Our client is looking for a skilled Backend Engineer specializing in Python and Django to design, build, and scale the core systems powering our web and mobile applications. You will take ownership of API architecture, database performance, and third-party integrations while helping raise engineering standards across the team. \n\n\n\n Key Responsibilities  Backend Development: Design, build, and maintain efficient, reusable, and reliable Python code using Django and Django REST Framework (DRF).  API Architecture: Develop secure, scalable, and well-documented RESTful APIs to support web and mobile applications.  Database Optimization: Optimize database queries, schema design, and indexing to improve system performance and scalability.  Technical Leadership & Quality: Review code, enforce quality and testing standards, and mentor junior and mid-level engineers in software development best practices.  System Integrations: Integrate third-party services, payment gateways, and external APIs reliably and securely.  how to applyInterested candidate can click on the appropriate link for CV submission. Alternatively, you could email deewen(dot)View email address on  randstad.com(dot)com(dot)my for a confidential discussion.",
+      "apply_options": [
+        {
+          "title": "Jooble",
+          "link": "https://my.jooble.org/jdp/6393091291941931405?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Jobrapido.com",
+          "link": "https://my.jobrapido.com/jobpreview/5285789142427369472?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        }
+      ],
+      "job_id": "eyJqb2JfdGl0bGUiOiJzZW5pb3IgcHl0aG9uIFx1MDAyNiBkamFuZ28gc29mdHdhcmUgZW5naW5lZXIuIiwiY29tcGFueV9uYW1lIjoiUmFuZHN0YWQiLCJodGlkb2NpZCI6Ik8yTDJaS1pWejl2UHVkaUtBQUFBQUE9PSIsInV1bGUiOiJ3K0NBSVFJQ0lCUzNWaGJHRWdUSFZ0Y0hWeUxFWmxaR1Z5WVd3Z1ZHVnljbWwwYjNKNUlHOW1JRXQxWVd4aElFeDFiWEIxY2l4TllXeGhlWE5wWVEiLCJnbCI6Im15IiwiaGwiOiJlbiIsImZjIjoiRXN3QkNvd0JRVVJFWWxkbFltbFViV0U1VFRGSFNVNTFhRmRSWlRaTGEySk1iR3BmVFdaZlUxbGlYMWc1TFVaM1lYVlViRWx5TjJwVmFsUkxZbXhmTVVjMExYWnhkemhwYmxOaGVIZ3piVmxDVEV0T1lWRnpaMWR6Tmpnd1ZYazNaMVV5U2tzeldsZEJZMlpqVlY4MVQxRXhNbHB1ZDFaSGRUaG5jbGsxVjNONGNrWmZSV3BVVjNwTFJscDFiVVZCUVhrU0Z6bDFVV05oWDBSSVJFeGlaVFZPYjFCMmMxZENiVUZWR2lKQlNFNHdSVGRHT0hkeVExQlJibDlmZVZZeVEzcHVURlZ0U0hod1pHRkRla2huIiwiZmN2IjoiMyIsImZjX2lkIjoiTzJMMlpLWlZ6OXZQdWRpS0FBQUFBQT09In0="
+    },
+    {
+      "title": "IT Software Engineer",
+      "company_name": "Hilti Corporation",
+      "location": "Petaling Jaya, Selangor",
+      "via": "Hilti Careers",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=software+engineer&htidocid=fRlAjHVb4SkwrViKAAAAAA%3D%3D&hl=en-MY&shem=epsd1,esd2e,rimspwouoe,sdpie&shndl=37&shmd=H4sIAAAAAAAA_xXMsQrCQAyAYVz7CE6ZtfZEcNGxiNpJqHtJS7yenMlxCVjfxMe1Lv_2f8V3Uayvd2jlYW_MBCf2gYkybKCRHpQwDyMIw1nER1oeR7OkB-dUY-XV0MJQDfJywtTL5J7S6z-djjOXIhp1u_12qhL7VXkJ0QLUkpPk-ZzZwHAjwxjYQ4MfLKGliOwl_wBWZSP0mwAAAA&shmds=v1_Ac3VAowWZsXi_K5I6l2acbl0fbl9CpbygKBc0NlFnQc5s55ArA&source=sh/x/job/li/m1/1#fpstate=tldetail&htivrt=jobs&htiq=software+engineer&htidocid=fRlAjHVb4SkwrViKAAAAAA%3D%3D",
+      "extensions": [
+        "Full-time"
+      ],
+      "detected_extensions": {
+        "schedule_type": "Full-time"
+      },
+      "source_link": "https://careers.hilti.group/en/jobs/19302-en/it-software-engineer/",
+      "job_title": "IT Software Engineer",
+      "description": "IT Software Engineer\nAs a Software Engineer, you design, develop, and operate scalable, high-quality solutions using modern frameworks and cloud technologies. This is a mid-level engineering role: you take ownership of features and components end-to-end, contribute actively to design discussions, and work hands-on across AWS, Infrastructure-as-Code, automation, backend services, and platform APIs. You grow your technical depth while supporting the team's interns and junior engineers.\n\r\nWhat You’ll Bring\nYou don't need to cover every point from day one. What matters most is your growth mindset, technical curiosity, and passion for modern cloud engineering.\n\nA Bachelor's, Master's, or Ph.D. degree in Computer Science, Information Systems, Engineering, or a related field.Around 3+ years of professional experience as a Software Engineer or in a similar role, with hands-on software development and operations experience in a cloud environment.Hands-on experience with one or more programming languages (Java 17+ and Spring Boot preferred) and scripting languages.Practical experience with several of the following: microservices architecture, AWS / public cloud, REST API design, CI/CD, and Infrastructure-as-Code.Strong conceptual and analytical thinking, supported by hands-on development experience across multiple technologies.Ability to take ownership, collaborate across cross-functional teams, and communicate clearly in an agile environment.A proactive problem-solver with a strong team-oriented mindset and the eagerness to quickly learn and apply new technical skills.\r\nCommitment to Inclusion\nAt Hilti, inclusion is a key focus in how we work, lead, and grow together. We are committed to embracing diversity of thought and creating an environment that is inclusive of everyone, everywhere. We continuously strive to ensure every voice is valued and every team member feels empowered to contribute. By building on this foundation, we strengthen our teams, our innovation, and our impact, making construction better together.\n\r\nWhy Hilti\nHilti is a global leader in construction innovation, with more than 34,000 team members across 120 countries. Guided by our purpose, Making Construction Better, we’re driven to keep learning, growing, and finding new ways to make a lasting impact. Here, you’ll be empowered to use your strengths, work with a global and inclusive team, and take on meaningful challenges. At Hilti, you’ll have the chance to make your ideas, achievements, and growth real through purpose, passion, and teamwork.",
+      "apply_options": [
+        {
+          "title": "Hilti Careers",
+          "link": "https://careers.hilti.group/en/jobs/19302-en/it-software-engineer/?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "LinkedIn",
+          "link": "https://my.linkedin.com/jobs/view/it-software-engineer-at-hilti-asia-it-services-4435960458?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Indeed",
+          "link": "https://malaysia.indeed.com/viewjob?jk=df98f888222c723b&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Talent.com",
+          "link": "https://my.talent.com/view?id=627626601786967041&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Glassdoor",
+          "link": "https://www.glassdoor.com/job-listing/it-software-engineer-hilti-group-JV_IC3002296_KO0,20_KE21,32.htm?jl=1010203142856&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Petaling Jaya Jobs Expertini",
+          "link": "https://petalingjaya.my.expertini.com/job/it-software-engineer-petaling-jaya-hilti-group-627626601786967041/?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        }
+      ],
+      "job_id": "eyJqb2JfdGl0bGUiOiJJVCBTb2Z0d2FyZSBFbmdpbmVlciIsImNvbXBhbnlfbmFtZSI6IkhpbHRpIENvcnBvcmF0aW9uIiwiaHRpZG9jaWQiOiJmUmxBakhWYjRTa3dyVmlLQUFBQUFBPT0iLCJ1dWxlIjoidytDQUlRSUNJQlMzVmhiR0VnVEhWdGNIVnlMRVpsWkdWeVlXd2dWR1Z5Y21sMGIzSjVJRzltSUV0MVlXeGhJRXgxYlhCMWNpeE5ZV3hoZVhOcFlRIiwiZ2wiOiJteSIsImhsIjoiZW4iLCJmYyI6IkVzd0JDb3dCUVVSRVlsZGxZVTFJWkVwSlVrMTJTMVZ1WTJVeFVITk1WRWxUT0hNMVlsQlVTRlJMWjBOV0xWTlZTekEyUjJsTlkyMTZjMVJGWTBGMU4xRlNRVzVWVDJoeVNGTk1WM05OVlVrelFrZzJSQzA0YzNCUFNYTmthemxWU1dOTFNEZHZVbVUwYkd4cVpXNUNVWEZRVEhCV1RIVTJXa1I0TUZCUlYzRjZTalpSV0VodlJITnZOSEU0TlhkRlZEVVNGemwxVVdOaFgwUklSRXhpWlRWT2IxQjJjMWRDYlVGVkdpSkJTRTR3UlRkR01EWllUM2xuV2tWdFNYVkxUSG8xYTA5cU1YSXlkWE41YkdsMyIsImZjdiI6IjMiLCJmY19pZCI6ImZSbEFqSFZiNFNrd3JWaUtBQUFBQUE9PSJ9"
+    },
+    {
+      "title": "Junior Software Engineer",
+      "company_name": "Lawdify",
+      "location": "Kuala Lumpur, Federal Territory of Kuala Lumpur",
+      "via": "Lawdify",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=software+engineer&htidocid=ckePKLrN0Ll2uNZjAAAAAA%3D%3D&hl=en-MY&shem=epsd1,esd2e,rimspwouoe,sdpie&shndl=37&shmd=H4sIAAAAAAAA_1XMsQ6CMBCA4bjyCE43G6XGxAVnNUE23ckBRykpvebaBngln1IdXf7py5-9N5kqkzMs8OQ-zigEV6eNIxI4QMkNBEJpB2AHd2ZtaXsZYvShUCoEm-sQMZo2b3lS7KjhRY3chF_qMHx33mKk-nQ-Lrl3eldUOHemX8E4eCS0CFWafJI93KgjQQsvEjGRZQXu_8gH7Rs_aK0AAAA&shmds=v1_Ac3VAoxNAbe2qtDQN4k_dFuRfG0-GraNM7uAHr5X1GGP6xi2Tw&source=sh/x/job/li/m1/1#fpstate=tldetail&htivrt=jobs&htiq=software+engineer&htidocid=ckePKLrN0Ll2uNZjAAAAAA%3D%3D",
+      "extensions": [
+        "RM 30K–RM 54K a year",
+        "Full-time"
+      ],
+      "detected_extensions": {
+        "salary": "RM 30K–RM 54K a year",
+        "schedule_type": "Full-time"
+      },
+      "source_link": "https://lawdify.com/en/careers/junior-software-engineer/",
+      "job_title": "Junior Software Engineer",
+      "description": "Role Location\nKuala Lumpur, On-site\n\n\nMust be local Malaysian or be entitled to work in Malaysia (we do not sponsor foreign talent at this point)\n\n\nCompany description\nLawdify is an AI-powered claims examiner platform serving insurance and legal teams across APAC. For insurers, it delivers end-to-end autonomous claims assessment for Motor Third-Party Bodily Injury, aligning with each insurer’s SOPs and embedding jurisdiction-specific fraud indicators into its AI engine to improve loss ratios, prevent leakage, and accelerate claims turnaround.\n\n\nQualifications\n\nComputer science or similar engineering degree.\n1 year of hands-on experience building AI-powered software (don't confuse with using AI to code).\nFamiliar with harness engineering, context engineering, agent tool calling, cache optimization, etc.\nMalaysian citizen or PR - No visa sponsorship required.\n\nJob Description\n\nWork directly with the head of engineering to build new tools and improve current products.\nRun benchmarks on multiple LLM's, serverless and on-prem.\nFinetune LLMs.\nDesign new products based on customer feedback or market research.\n\nWork environment\nYou will join our KL team, the office is located at Mid Valley.\n\n\nHow to apply\nSend your CV to careers@lawdify.ai, along with a link to your GitHub profile or similar (GitLab, a portfolio, or projects you've built), with the subject line Junior Software Engineer – [Your Name]. Applications without a code sample link will not be considered.\n\n\nInterviews will be all in person.",
+      "apply_options": [
+        {
+          "title": "Lawdify",
+          "link": "https://lawdify.com/en/careers/junior-software-engineer/?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Indeed",
+          "link": "https://malaysia.indeed.com/viewjob?jk=c4ec0d59cff1cd9e&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Glassdoor",
+          "link": "https://www.glassdoor.com.br/job-listing/junior-software-engineer-tokio-marine-holdings-JV_IC2986682_KO0,24_KE25,46.htm?jl=1010306644643&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Glassdoor",
+          "link": "https://www.glassdoor.ca/job-listing/junior-software-engineer-tokio-marine-holdings-JV_IC2986682_KO0,24_KE25,46.htm?jl=1010306644643&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "JobLeads",
+          "link": "https://www.jobleads.com/my/job/junior-software-engineer--kuala-lumpur--ec6c12e5fc47e55e826e397b84e0fb7f6?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Netlify",
+          "link": "https://horisonloker.netlify.app/?jobs=en-job-junior-software-engineer-1779998230798&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Karuniacipta.kerjaberkah.web.id",
+          "link": "https://karuniacipta.kerjaberkah.web.id/?jobs=en-job-junior-software-engineer-1779998230798&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Kuala Lumpur Jobs Expertini",
+          "link": "https://kualalumpur.my.expertini.com/job/junior-software-engineer-kuala-lumpur-juris-technologies-sdn-bhd-386-4989898/?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        }
+      ],
+      "job_id": "eyJqb2JfdGl0bGUiOiJKdW5pb3IgU29mdHdhcmUgRW5naW5lZXIiLCJjb21wYW55X25hbWUiOiJMYXdkaWZ5IiwiaHRpZG9jaWQiOiJja2VQS0xyTjBMbDJ1TlpqQUFBQUFBPT0iLCJ1dWxlIjoidytDQUlRSUNJQlMzVmhiR0VnVEhWdGNIVnlMRVpsWkdWeVlXd2dWR1Z5Y21sMGIzSjVJRzltSUV0MVlXeGhJRXgxYlhCMWNpeE5ZV3hoZVhOcFlRIiwiZ2wiOiJteSIsImhsIjoiZW4iLCJmYyI6IkVzd0JDb3dCUVVSRVlsZGxZbEJDUzB0ZlUyTnNibmxUYVd4TVZERm9hM1ZvVFhsVk5FNVlka1ozTUdkQmVHSXdOWFZwWjI5TVVWWjVYMjl4T1djMFZUY3dXVlpNU0ZwMU1YcERVa05vY0dFMlZsQlJlV2hxY1d0dWFuVlNlVEE1T1Zwa1drdDNaRmROYVRSRllVSmhaV2xLVlZjek1ETkRTME5ZUjI4eWMwcE9kalJqZWkxSlIxcHVSbmxGU0RCQ1NrOFNGemwxVVdOaFgwUklSRXhpWlRWT2IxQjJjMWRDYlVGVkdpSkJTRTR3UlRkSE1HSmpUbTFYTFhaR01tZzBOazkxWjFjemQzVnFjbmQ0YTJaQiIsImZjdiI6IjMiLCJmY19pZCI6ImNrZVBLTHJOMExsMnVOWmpBQUFBQUE9PSJ9"
+    },
+    {
+      "title": "Full-Stack Software Engineer",
+      "company_name": "Manulife",
+      "location": "Kuala Lumpur, Federal Territory of Kuala Lumpur",
+      "via": "Manulife Careers",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=software+engineer&htidocid=6tfvHTr-5YibgXSnAAAAAA%3D%3D&hl=en-MY&shem=epsd1,esd2e,rimspwouoe,sdpie&shndl=37&shmd=H4sIAAAAAAAA_1XMvw6CMBCA8bjyCE43G6FG4yKzmPhnwp0ceJRq6TXXNuJT-Yrq6PJNv3zZe5ZtqmRtXkfsHlBzH58oBHunjSMSyOHILQRC6QZgBwdmbWleDjH6sFMqBFvoEDGaruh4VOyo5UnduQ2_NGH47rzFSM16u5oK7_SivKBL1vQExsEpoUU4p9EnWUJFNxK0cCURE1lewP0f-QA0VTrJsgAAAA&shmds=v1_Ac3VAoycE4MGLBwy50ZVgxzFcfpLSuu_oMJnH-RuFEuD7VAdRg&source=sh/x/job/li/m1/1#fpstate=tldetail&htivrt=jobs&htiq=software+engineer&htidocid=6tfvHTr-5YibgXSnAAAAAA%3D%3D",
+      "thumbnail": "https://serpapi.com/images/i/iVBORw0KGgoAAAANSUhEUgAAADgAAAAdCAMAAADIOV-pAAAAeFBMVEX___8AAAD19fWu2b0xrWfd7uJ-xprq6uo7r2sAnT4AnkI_PT3t7e35-fk5NjeUk5Pe3t7AwMCzsrJmZGVLSUmHhoZzcnK13MOc0a8Rp1nn8-tjvIVzwpOcm5upqKhXVlbLy8vV1dUsKSl_fn4AmTEgHB1JsnLy-fQpGmjxAAAA-UlEQVQ4je2RbU_DIBSFD2yVTco71DmlXTvn_v8_9JKutjFpjH7ugVzIzX24cAA2bfqvdkBVAS-_lKkShJ0Tp1ecjxXe3qdEdhR8-4PjHVh9YWHO7PfYEXh8mhKScYhSoZZgr-FglscdRvD5G4wyIMaATrO-T0EK18J7KxHsILON0a6A0ulrdB1qmOS0MqlNyJlAxpPhjHO2ClomfIAMIbkGPvkJVLQwqZlYA-k1PvimdCwgdTQjaHJN7cRszsd5Yc7gKbSd0kNjXEDbWBZv2Q50VWNwvcmHs593nOgrD7PxxU3Fx89TZXJODnMatId4NCym37Fp09_0BaEODofvgqq2AAAAAElFTkSuQmCC.png",
+      "extensions": [
+        "8 days ago",
+        "Full-time"
+      ],
+      "detected_extensions": {
+        "posted_at": "8 days ago",
+        "schedule_type": "Full-time"
+      },
+      "source_link": "https://careers.manulife.com/global/en/job/JR26100482/Full-Stack-Software-Engineer",
+      "job_title": "Full-Stack Software Engineer",
+      "description": "We are seeking a Data Engineer with 2–3 years of hands‑on experience in building, maintaining, and optimizing data pipelines and data platforms. This role will work closely with analytics, data science, and business teams to ensure high‑quality, reliable, and scalable data for reporting, insights, and downstream applications.\n\n\nThe ideal candidate has strong SQL skills, experience with cloud‑based data platforms, and a solid understanding of modern ELT/ETL practices.\n\n\nPosition Responsibilities\n\n\nDesign, build, and maintain reliable and scalable data pipelines for batch and (where applicable) near real‑time data processingDevelop and manage ELT/ETL workflows to ingest data from multiple sources (databases, APIs, files)Build and optimize data models to support analytics, BI, and reporting use casesEnsure data quality, accuracy, and consistency through validation, monitoring, and testingCollaborate with analysts, data scientists, and product teams to understand data requirementsTroubleshoot and resolve data pipeline failures and performance issuesMaintain documentation for data pipelines, data models, and operational processesFollow best practices in security, access control, and cost optimization for data platforms\nRequired Qualifications\n\n\nBachelor’s Degree in Computer Science, Engineering, Data Science, or a related field2–3 years of professional experience in Data Engineering or related rolesStrong proficiency in SQL (complex queries, joins, window functions)Experience with Python (or similar language) for data processing and automationHands‑on experience with cloud data platforms (AWS, Azure, or GCP)Familiarity with data warehouses (e.g., Snowflake, BigQuery, Redshift, Synapse)Experience with ETL/ELT tools or frameworks (dbt, Airflow, Fivetran, Azure Data Factory, etc.)Understanding of data modeling concepts (dimensional modeling, fact & dimension tables)Experience working with version control (Git)Good problem‑solving, communication, and collaboration skills\nPreferred Qualifications\n\n\nExperience with distributed processing frameworks (Spark / Databricks)Exposure to streaming data (Kafka, Event Hubs, Kinesis)Knowledge of data quality or observability toolsBasic understanding of DevOps/IaC (Terraform, CI/CD pipelines)Experience supporting machine learning or GenAI data pipelines\nWhen You Join Our Team\n\n\nWe’ll empower you to learn and grow the career you want.We’ll recognize and support you in a flexible environment where well-being and inclusion are more than just words.As part of our global team, we’ll support you in shaping the future you want to see. \n\nAbout Manulife and John Hancock\n\n\n\nManulife Financial Corporation is a leading international financial services provider, helping people make their decisions easier and lives better. To learn more about us, visit https://www.manulife.com/en/about/our-story.html.\n\n\n\nManulife is an Equal Opportunity Employer\n\n\n\nAt Manulife/John Hancock, we embrace our diversity. We strive to attract, develop and retain a workforce that is as diverse as the customers we serve and to foster an inclusive work environment that embraces the strength of cultures and individuals. We are committed to fair recruitment, retention, advancement and compensation, and we administer all of our practices and programs without discrimination on the basis of race, ancestry, place of origin, colour, ethnic origin, citizenship, religion or religious beliefs, creed, sex (including pregnancy and pregnancy-related conditions), sexual orientation, genetic characteristics, veteran status, gender identity, gender expression, age, marital status, family status, disability, or any other ground protected by applicable law.\n\n\n\nIt is our priority to remove barriers to provide equal access to employment. A Human Resources representative will work with applicants who request a reasonable accommodation during the application process. All information shared during the accommodation request process will be stored and used in a manner that is consistent with applicable laws and Manulife/John Hancock policies. To request a reasonable accommodation in the application process, contact hr@manulife.com.\n\n\n\nWorking Arrangement\n\nHybrid",
+      "apply_options": [
+        {
+          "title": "Manulife Careers",
+          "link": "https://careers.manulife.com/global/en/job/JR26100482/Full-Stack-Software-Engineer?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Indeed",
+          "link": "https://ph.indeed.com/viewjob?jk=81ff93ddc92811b2&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Jooble",
+          "link": "https://my.jooble.org/jdp/-4060408493806094318?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "JobLeads",
+          "link": "https://www.jobleads.com/my/job/full-stack-software-engineer--kuala-lumpur--e939b010345ee693e48652c9908b8b9b8?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "LinkedIn",
+          "link": "https://www.linkedin.com/jobs/view/4475795413/?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Simplify",
+          "link": "https://simplify.jobs/p/7e19b8e2-4471-427b-a0ca-0655685b0f96/Full-Stack-Software-Engineer?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Talent.com",
+          "link": "https://my.talent.com/view?id=642239859677335061&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Bandana.com",
+          "link": "https://bandana.com/jobs/bc26a71e-cd75-4a9c-9d07-af6fb1afa4b7?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        }
+      ],
+      "job_id": "eyJqb2JfdGl0bGUiOiJGdWxsLVN0YWNrIFNvZnR3YXJlIEVuZ2luZWVyIiwiY29tcGFueV9uYW1lIjoiTWFudWxpZmUiLCJodGlkb2NpZCI6IjZ0ZnZIVHItNVlpYmdYU25BQUFBQUE9PSIsInV1bGUiOiJ3K0NBSVFJQ0lCUzNWaGJHRWdUSFZ0Y0hWeUxFWmxaR1Z5WVd3Z1ZHVnljbWwwYjNKNUlHOW1JRXQxWVd4aElFeDFiWEIxY2l4TllXeGhlWE5wWVEiLCJnbCI6Im15IiwiaGwiOiJlbiIsImZjIjoiRXN3QkNvd0JRVVJFWWxkbFltRllNVE5MTTFKRU5YSTBibFI1VDJKWWNqRmhibVZrVkU1ZmVETlZUVXBmTjNkelRtWlNiek10Y0haWVFYSnlORkIzUWpjMlUzWmtVRzVzTFZjelJYSm1OSFJKYURCbGNGWTJlVFZVVFZsYVFXWldNVWhtVDNaU1dtWlBSWEI2ZHpCalMzRTRTVlowVUdKR09USXROV2s1UjFWeU4ySkJjSHByWVRGNWVHc3RTMDVDVldvU0Z6bDFVV05oWDBSSVJFeGlaVFZPYjFCMmMxZENiVUZWR2lKQlNFNHdSVGRGTjBKbVNHRkRNMnRhTURCdmFsRm9RMFV0WVdGc1JIb3laMlZSIiwiZmN2IjoiMyIsImZjX2lkIjoiNnRmdkhUci01WWliZ1hTbkFBQUFBQT09In0="
+    },
+    {
+      "title": "Internship For ai Software Engineer",
+      "company_name": "RTECH Advance Solutions Sdn Bhd",
+      "location": "Shah Alam, Selangor",
+      "via": "Maukerja",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=software+engineer&htidocid=0yXqJF2GyyhEDimYAAAAAA%3D%3D&hl=en-MY&shem=epsd1,esd2e,rimspwouoe,sdpie&shndl=37&shmd=H4sIAAAAAAAA_xXNPQ6CQBBA4dhyBKupjYIx0QIrNPhXij0ZYNxds8yQnVW5ljdUm1d-L_lMkvzMkQKrdQMcJAA6qOQe3xgISjaOiQIs4CINKGFoLQjDUcR4mm5tjIPmWabqU6MRo2vTVvpMmBoZs4c0-k-t9scNHiPVq_VyTAc2s831Vu5PUHQv5JZ-U_-MTlih6hh2tgPHUFm0UHjs51CRRzYSvjMD0ba0AAAA&shmds=v1_Ac3VAox-n8lQ7t0JWjZOS6TxcH8n3YmEmRuA9ctKGIkK1FFgCA&source=sh/x/job/li/m1/1#fpstate=tldetail&htivrt=jobs&htiq=software+engineer&htidocid=0yXqJF2GyyhEDimYAAAAAA%3D%3D",
+      "thumbnail": "https://serpapi.com/images/i/iVBORw0KGgoAAAANSUhEUgAAADgAAAA4CAMAAACfWMssAAAAjVBMVEX____CKTYAAADExMTBHCxJSUnCJjM4ODjV1dXk5OTRh4y8ABPp6enCOELAwMDFUFjx8fHKW2PJZmzESlPAFSfy5eapqanjvsDKV1_UkZber7LnyMrVjpLq0dO9AAm_AB3bo6bOfIHr2NnDQ0y1tbVVVVVdXV2QkJB6eXkXFxdCQkJsbGwoKCghISENDQ14WeC-AAABSUlEQVRIie2TbW-CMBCAr1CLWKxVXpxM7ZzCnNP9_5-3O1oZxn2wJH5ZeBL6ljx3l5YDGBj47-h0Pn9Z9TFLKYR87WMuOGN82jBb5z6mEIwJC5drD3GzdRoGYGbiYZbprGFqUJVe1TryqWDZWw8Ryoxxn1pbln3F1K_U3cSyo3uV-nFxyx3keSQEyVr87pTEzNAjZu-0j5VSIX7jB0QBGvaCiZT2h6qug6quPgBCQiWg7QLiJlgybkWOU24w5fVfDZo7On6OkFMIwYkWERRfdKyiGxFKNOXGiQmNkQudBC5ecaQxHN2K1GFCdMVTMSa0bsWa9oUTsTusCPggfNERR-cIOatfMaCDS2V3K-xhu9pgclPel6r_LrXDOkMz75SaxAiWGjdcL-dehL3JDMP50ojqOyAOcGzmAA42Y30v5kukTy8PDAwMPJEfjqkTOxdNEh8AAAAASUVORK5CYII.png",
+      "extensions": [
+        "9 days ago",
+        "RM 1K–RM 1.3K a month",
+        "Internship"
+      ],
+      "detected_extensions": {
+        "posted_at": "9 days ago",
+        "salary": "RM 1K–RM 1.3K a month",
+        "schedule_type": "Internship"
+      },
+      "source_link": "https://www.maukerja.my/en/job/hq72laxbf6-internship-for-ai-software-engineer",
+      "job_title": "Internship For ai Software Engineer",
+      "description": "Assist in the design, development, and implementation of AI/ML models and algorithms to solve complex business problems.Collaborate with senior engineers to preprocess, clean, and analyze large datasets for model training and evaluation.Contribute to the development of software solutions that integrate AI/ML capabilities, ensuring scalability and efficiency.Participate in research and exploration of new AI/ML techniques, tools, and frameworks to enhance existing systems.Support the testing and validation of AI models, documenting results and identifying areas for improvement.Work closely with cross-functional teams to understand user needs and translate them into technical requirements for AI-powered features.Gain hands-on experience with deep learning frameworks (e.g., TensorFlow, PyTorch) and natural language processing libraries.Assist in the deployment and monitoring of AI models in production environments, ensuring optimal performance and reliability.\n      \n      Pursuing a Bachelor's or Master's degree in Computer Science, Artificial Intelligence, Machine Learning, Data Science, or a related field.Strong foundational knowledge in Artificial Intelligence, Machine Learning algorithms, and Data Science principles.Proficiency in Python programming language and relevant libraries (e.g., TensorFlow, PyTorch, Scikit-learn, Pandas, NumPy).Familiarity with software development best practices, including version control (Git) and agile methodologies.Experience or strong interest in Deep Learning and Natural Language Processing (NLP) concepts.Ability to analyze and interpret complex datasets to extract meaningful insights.Excellent problem-solving and analytical skills with a keen attention to detail.Good communication skills in English, with proficiency in Mandarin or Bahasa Malaysia being a plus.Eagerness to learn, contribute to real-world projects, and work collaboratively in a team environment.Understanding of cloud platforms (AWS, Azure, GCP) and their AI/ML services is a plus.\n      \n      SOCSOEPF",
+      "apply_options": [
+        {
+          "title": "Maukerja",
+          "link": "https://www.maukerja.my/en/job/hq72laxbf6-internship-for-ai-software-engineer?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Ricebowl",
+          "link": "https://www.ricebowl.my/job/hq72laxbf6-internship-for-ai-software-engineer?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        }
+      ],
+      "job_id": "eyJqb2JfdGl0bGUiOiJJbnRlcm5zaGlwIEZvciBhaSBTb2Z0d2FyZSBFbmdpbmVlciIsImNvbXBhbnlfbmFtZSI6IlJURUNIIEFkdmFuY2UgU29sdXRpb25zIFNkbiBCaGQiLCJodGlkb2NpZCI6IjB5WHFKRjJHeXloRURpbVlBQUFBQUE9PSIsInV1bGUiOiJ3K0NBSVFJQ0lCUzNWaGJHRWdUSFZ0Y0hWeUxFWmxaR1Z5WVd3Z1ZHVnljbWwwYjNKNUlHOW1JRXQxWVd4aElFeDFiWEIxY2l4TllXeGhlWE5wWVEiLCJnbCI6Im15IiwiaGwiOiJlbiIsImZjIjoiRXN3QkNvd0JRVVJFWWxkbFlrVnFjMjlHTlZjMVUwTndWbTFFUmxKMVYybFZWRWhVYmt4ck5YSjZSMjVUTkRsVVJqWXhjMHBZWm1OSFEzSXdjVmRDV21OQ04wZDRNbUpoZDJWMFdUaEVkemRrZEd0NVNHUnJRMlpaWHpaMWVsRnRNV3RVT1RCRU4yRmZlSE5YUjBVd01IZHdiV3AzV25weFNEWkJUaTFHWkdGWFpFUjZiVGxJT1RCbFJuaHNSRTlpY2tzU0Z6bDFVV05oWDBSSVJFeGlaVFZPYjFCMmMxZENiVUZWR2lKQlNFNHdSVGRJVFhkR1EwdHZRM0ZLV1ZGQk9GaElXakUyU2premF6SktURTVSIiwiZmN2IjoiMyIsImZjX2lkIjoiMHlYcUpGMkd5eWhFRGltWUFBQUFBQT09In0="
+    }
+  ],
+  "serpapi_pagination": {
+    "next_page_token": "eyJmYyI6IkVxSUVDdUlEUVVSRVlsZGxZWGxCUTBGa1NXcDNWMlYzUlRBMFdHZG9Za3h6TnpSeU9XMWhiR3BCT1daSGNXVjRkbVJOU0d0dlVFRnJURmxwZG10Q05VRm1SemhTU1dseGJrRnRVMGcxTmpScmRUTjNSMFV6U0RCQmEwWlZRalp1U0VWTWFIWnRWemRrWW5wdU9GcGZibmRoYjJoMlJFWlBYelExV210cGF6VjNNbGxTU1RGdk4ya3hNRTV4VW5ZMFlXRkhSa1kyTjFsdk5YRkVUazlNUW5vdFQwWjJTMjA0ZFdkVU4zRjJYMkZEY2xremNUUXRiR3BhYWpCa1pHcDJTWEo2T1VnNWJqWkpRamt3UkdsamMwOTNjbXh2ZVZwT1dqVlFPVEZQZEhrdFFtUmtRVTFETnpKR2JYcG1SWGx3Wm1ab1RHTmlTVXRvV1UweWNEWnFUMUl0ZEhocGRtdDJNSGRxTm1WYVFtTlVNVXhzUTIxMGFHNWhVMFZXYVRkNllsZE5kRzVRUTJwcmIwUlhXbFp6Vm5oME9HcEdTbXh6Ylc5WVpqVnNTSEpLUW5OUWJGRklUVWt5UVhWd1NEQXljekppU1c1RVRrcGhSWGc1YUZCRmRHRldhVE5qZWtKV1JWUktNVTk2UzJrM1ptdEVla1ZRYTFKd1p6aDJUbXRWUnkxS05teFNaRE55UmpZdFZURnBTMjR5UWxnd1RGcFJSekptUW05MFpsUmtOV1J3Ymt0aWJWOUNNVTl4UXpOUVJWSlpaSFpqZDFkdFUzRmtSMFJ4YlVOdGJtSmFhR2htY2pRMFRVTjBlbk51UzFaa1JraEtPVU41ZG1WdFRWTjBVVlI2Y0V0eVRsRVNGemwxVVdOaFgwUklSRXhpWlRWT2IxQjJjMWRDYlVGVkdpSkJTRTR3UlRkSGVVSTVVVlJwTTFGaFkwYzFUalJXZFZack5GVm5Sa1E1TkdWbiIsImZjdiI6IjMifQ==",
+    "next": "https://serpapi.com/search.json?engine=google_jobs&gl=my&google_domain=google.com&hl=en&location=Kuala+Lumpur%2C+Malaysia&next_page_token=eyJmYyI6IkVxSUVDdUlEUVVSRVlsZGxZWGxCUTBGa1NXcDNWMlYzUlRBMFdHZG9Za3h6TnpSeU9XMWhiR3BCT1daSGNXVjRkbVJOU0d0dlVFRnJURmxwZG10Q05VRm1SemhTU1dseGJrRnRVMGcxTmpScmRUTjNSMFV6U0RCQmEwWlZRalp1U0VWTWFIWnRWemRrWW5wdU9GcGZibmRoYjJoMlJFWlBYelExV210cGF6VjNNbGxTU1RGdk4ya3hNRTV4VW5ZMFlXRkhSa1kyTjFsdk5YRkVUazlNUW5vdFQwWjJTMjA0ZFdkVU4zRjJYMkZEY2xremNUUXRiR3BhYWpCa1pHcDJTWEo2T1VnNWJqWkpRamt3UkdsamMwOTNjbXh2ZVZwT1dqVlFPVEZQZEhrdFFtUmtRVTFETnpKR2JYcG1SWGx3Wm1ab1RHTmlTVXRvV1UweWNEWnFUMUl0ZEhocGRtdDJNSGRxTm1WYVFtTlVNVXhzUTIxMGFHNWhVMFZXYVRkNllsZE5kRzVRUTJwcmIwUlhXbFp6Vm5oME9HcEdTbXh6Ylc5WVpqVnNTSEpLUW5OUWJGRklUVWt5UVhWd1NEQXljekppU1c1RVRrcGhSWGc1YUZCRmRHRldhVE5qZWtKV1JWUktNVTk2UzJrM1ptdEVla1ZRYTFKd1p6aDJUbXRWUnkxS05teFNaRE55UmpZdFZURnBTMjR5UWxnd1RGcFJSekptUW05MFpsUmtOV1J3Ymt0aWJWOUNNVTl4UXpOUVJWSlpaSFpqZDFkdFUzRmtSMFJ4YlVOdGJtSmFhR2htY2pRMFRVTjBlbk51UzFaa1JraEtPVU41ZG1WdFRWTjBVVlI2Y0V0eVRsRVNGemwxVVdOaFgwUklSRXhpWlRWT2IxQjJjMWRDYlVGVkdpSkJTRTR3UlRkSGVVSTVVVlJwTTFGaFkwYzFUalJXZFZack5GVm5Sa1E1TkdWbiIsImZjdiI6IjMifQ%3D%3D&q=software+engineer"
+  }
+}

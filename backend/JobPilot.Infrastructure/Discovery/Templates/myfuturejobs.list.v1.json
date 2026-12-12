@@ -1,0 +1,37 @@
+{
+  "sourceCode": "myfuturejobs",
+  "templateVersion": 1,
+  "createdAt": "2026-12-12T14:00:00+08:00",
+  "documentType": "html",
+  "notes": "Optional third-source template, kept deliberately conservative and clearly marked as not operational. MYFutureJobs is not a seeded JobPilot source and its collection permission is unconfirmed, so this template must not be used for collection until an approved access route exists. It is grounded only in a user-saved public search page and was checked against that saved sample. Cards are the server-rendered a.list__item anchors; the external id is the jobId query parameter of the card link, and the detail page is intentionally not modelled.",
+  "verifiedAgainstSamples": [
+    "probe-samples/MyFeauture Job/Search Jobs - MYFutureJobs.html"
+  ],
+  "embeddedStates": [],
+  "listing": {
+    "cardsStrategy": "css",
+    "cardSelector": "a.list__item",
+    "urlTemplate": "https://candidates.myfuturejobs.gov.my/search-jobs/description?jobId={externalId}",
+    "requiredFields": ["title", "externalId", "url"],
+    "fields": {
+      "title": [
+        { "strategy": "css", "selector": "[data-test=swipe-vacancySummary-title]" }
+      ],
+      "companyName": [
+        { "strategy": "css", "selector": "[data-test=swipe-vacancySummary-company--name]" }
+      ],
+      "location": [
+        { "strategy": "css", "selector": "[data-test=swipe-vacancySummary-company--location]" }
+      ],
+      "employmentType": [
+        { "strategy": "css", "selector": "[data-test=vacancy-summary-contractType]" }
+      ],
+      "postedText": [
+        { "strategy": "css", "selector": "[data-test=swipe-vacancySummary-company--footer]" }
+      ],
+      "externalId": [
+        { "strategy": "attr", "selector": "a.list__item", "attribute": "href", "pattern": "jobId=([0-9a-fA-F]+)", "group": 1 }
+      ]
+    }
+  }
+}

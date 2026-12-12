@@ -1,10 +1,17 @@
 using JobPilot.Infrastructure.Identity;
+using JobPilot.Infrastructure.Discovery;
+using JobPilot.Infrastructure.Discovery.DirectSources;
+using JobPilot.Infrastructure.Discovery.Scheduling;
+using JobPilot.Application.Discovery.DirectSources;
+using JobPilot.Application.Discovery.Scheduling;
 using JobPilot.Infrastructure.Persistence;
+using JobPilot.Application.Discovery;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace JobPilot.Infrastructure;
 
@@ -45,6 +52,66 @@ public static class DependencyInjection
             }
         });
 
+        services.AddScoped<JobDiscoveryRepository>();
+        services.AddScoped<IJobDiscoveryRepository>(provider => provider.GetRequiredService<JobDiscoveryRepository>());
+        services.AddScoped<IGoogleJobsDiscoveryRepository>(provider => provider.GetRequiredService<JobDiscoveryRepository>());
+        services.AddScoped<GlobalJobDiscoveryService>();
+
+        // SerpApi / DeepSeek credentials are bound by name only; the values stay in User Secrets
+        // (development) or environment variables (production) and are never logged.
+        services.Configure<SerpApiOptions>(configuration.GetSection("SerpApi"));
+        services.Configure<GoogleJobsOptions>(configuration.GetSection("Discovery:GoogleJobs"));
+        services.Configure<DeepSeekOptions>(configuration.GetSection("DeepSeek"));
+        services.Configure<DeepSeekEnrichmentOptions>(configuration.GetSection("Discovery:DeepSeekEnrichment"));
+        services.Configure<TemplateOptions>(configuration.GetSection("Discovery:Templates"));
+
+        services.AddHttpClient("serpapi", client =>
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "JobPilot/0.1 (job discovery)"));
+        services.AddHttpClient("deepseek", client =>
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "JobPilot/0.1 (detail enrichment)"));
+
+        services.AddSingleton(provider =>
+        {
+            var google = provider.GetRequiredService<IOptions<GoogleJobsOptions>>().Value;
+            return new GoogleJobsRunSettings
+            {
+                Keywords = google.Keywords ?? [],
+                Location = google.Location,
+                Gl = google.Gl,
+                Hl = google.Hl,
+                MaxSearchesPerRun = google.MaxSearchesPerRun,
+                PagesPerKeyword = google.PagesPerKeyword,
+                ConfiguredMonthlyQuota = google.MonthlyQuota,
+                QuotaStopThresholdPercent = google.QuotaStopThresholdPercent,
+                ExcludedApplicationDomains = google.EffectiveExcludedApplicationDomains
+            };
+        });
+        services.AddSingleton(provider =>
+        {
+            var enrichment = provider.GetRequiredService<IOptions<DeepSeekEnrichmentOptions>>().Value;
+            return new JobStreetEnrichmentSettings
+            {
+                Enabled = enrichment.Enabled,
+                MaxPerRun = enrichment.MaxPerRun,
+                MinimumDescriptionLength = enrichment.MinimumDescriptionLength,
+                RecheckDays = enrichment.RecheckDays,
+                MinimumDelaySeconds = enrichment.MinimumDelaySeconds,
+                MaximumDelaySeconds = enrichment.MaximumDelaySeconds,
+                MaxConsecutiveFailures = enrichment.MaxConsecutiveFailures,
+                MinimumSuccessRatePercent = enrichment.MinimumSuccessRatePercent
+            };
+        });
+        services.AddSingleton<IGoogleJobsSourceAdapter, SerpApiGoogleJobsAdapter>();
+        services.AddScoped<GoogleJobsDiscoveryService>();
+        services.AddSingleton<IJobDetailFetcher, DeepSeekFetchClient>();
+        services.AddSingleton<IJobDetailContentExtractor, TemplateDrivenJobDetailExtractor>();
+        services.AddSingleton<IAsyncDelay, TaskAsyncDelay>();
+        services.AddScoped<IJobStreetEnrichmentStore, JobStreetEnrichmentStore>();
+        services.AddScoped<JobStreetEnrichmentService>();
+        services.AddSingleton<IJobSourceAdapter>(new UnavailableJobSourceAdapter(
+            "jobstreet", "Automated extraction is prohibited by JobStreet's current Terms; written permission or an approved feed is required."));
+        AddDirectSourceCrawling(services, configuration);
+
         services.AddAuthentication(IdentityConstants.ApplicationScheme)
             .AddIdentityCookies();
 
@@ -79,5 +146,64 @@ public static class DependencyInjection
         });
 
         return services;
+    }
+
+    /// <summary>
+    /// Phase 2G: polite direct crawlers (Hiredly, Ricebowl/MauKerja), the disabled MYFutureJobs
+    /// placeholder, and the hosted scheduler (idle unless Discovery:Scheduler:Enabled is true).
+    /// </summary>
+    private static void AddDirectSourceCrawling(IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<DirectCrawlOptions>(configuration.GetSection("Discovery:DirectSources"));
+        services.Configure<DiscoverySchedulerOptions>(configuration.GetSection("Discovery:Scheduler"));
+        services.PostConfigure<DiscoverySchedulerOptions>(options =>
+        {
+            if (options.Times.Length == 0) options.Times = ["12:00", "18:00"];
+            if (options.Sources.Count == 0)
+                options.Sources = new[] { "google_jobs", "hiredly", "ricebowl", "maukerja", "myfuturejobs" }
+                    .Select(code => new ScheduledSourceOptions { Code = code, Enabled = code != "myfuturejobs" }).ToList();
+        });
+
+        services.AddHttpClient(PoliteHttpFetcher.HttpClientName, client => client.Timeout = TimeSpan.FromMinutes(3))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                UseCookies = false,
+                AllowAutoRedirect = true,
+                MaxAutomaticRedirections = 5,
+                AutomaticDecompression = System.Net.DecompressionMethods.All
+            });
+        services.AddSingleton<IPoliteHttpFetcher>(provider => new PoliteHttpFetcher(
+            provider.GetRequiredService<IHttpClientFactory>(), provider.GetRequiredService<IAsyncDelay>()));
+        services.AddSingleton<DiscoveryTemplateLibrary>();
+
+        foreach (var code in new[] { "hiredly", "ricebowl", "maukerja" })
+        {
+            services.AddSingleton<IDirectJobSourceAdapter>(provider => CreateDirectAdapter(provider, code));
+        }
+        services.AddSingleton<IJobSourceAdapter>(provider => provider.GetServices<IDirectJobSourceAdapter>().Single(adapter => adapter.SourceCode == "hiredly"));
+        services.AddSingleton<IJobSourceAdapter>(provider => provider.GetServices<IDirectJobSourceAdapter>().Single(adapter => adapter.SourceCode == "ricebowl"));
+        services.AddSingleton<IJobSourceAdapter>(provider => provider.GetServices<IDirectJobSourceAdapter>().Single(adapter => adapter.SourceCode == "maukerja"));
+        services.AddSingleton<IJobSourceAdapter>(new UnavailableJobSourceAdapter(
+            "myfuturejobs", "MYFutureJobs serves an Angular single-page app: list and detail URLs return the same empty shell and job data is loaded by browser-side calls to a separate JSON backend. Collection would need browser rendering or that undocumented API, so it is not implemented (Phase 2G probe)."));
+
+        services.AddScoped<IDirectSourceDiscoveryRepository>(provider => provider.GetRequiredService<JobDiscoveryRepository>());
+        services.AddScoped<IDiscoveryRunGuard>(provider => provider.GetRequiredService<JobDiscoveryRepository>());
+        services.AddScoped(provider => new DirectSourceDiscoveryService(
+            provider.GetRequiredService<IDirectSourceDiscoveryRepository>(),
+            provider.GetRequiredService<IOptions<DirectCrawlOptions>>().Value.ToRunSettings()));
+        services.AddScoped<DiscoveryRunAllService>();
+        services.AddSingleton<ISchedulerClock, SystemSchedulerClock>();
+        services.AddHostedService<DiscoverySchedulerService>();
+    }
+
+    private static IDirectJobSourceAdapter CreateDirectAdapter(IServiceProvider provider, string code)
+    {
+        var crawl = provider.GetRequiredService<IOptions<DirectCrawlOptions>>().Value;
+        var options = crawl.Sources.TryGetValue(code, out var configured) ? configured : new DirectSourceOptions();
+        var fetcher = provider.GetRequiredService<IPoliteHttpFetcher>();
+        var templates = provider.GetRequiredService<DiscoveryTemplateLibrary>();
+        return code == "hiredly"
+            ? new HiredlyAdapter(options, crawl.UserAgent, fetcher, templates)
+            : new RicebowlMauKerjaAdapter(code, options, crawl.UserAgent, fetcher, templates);
     }
 }

@@ -1,0 +1,87 @@
+{
+  "sourceCode": "jobstreet",
+  "templateVersion": 1,
+  "createdAt": "2026-12-12T14:00:00+08:00",
+  "documentType": "html",
+  "notes": "Grounded in the user-saved JobStreet search page (browser 'Save page as' capture). Primary card source is the embedded SEEK_REDUX_DATA JSON assignment; the HTML card selector is the fallback path used when that assignment is absent or its shape changes. The saved page's SSR HTML card list is ordered differently from the embedded JSON job array, so HTML cards are not index-paired with JSON cards. Detail rules are best-effort and verified=false: no saved JobStreet detail page exists, so none of the detail selectors were confirmed against real detail markup. Collection remains disabled until an approved access route exists.",
+  "verifiedAgainstSamples": [
+    "probe-samples/jobstreet/Software Developer Jobs (with Salaries) - Dec 2026 _ Jobstreet.html"
+  ],
+  "embeddedStates": [
+    {
+      "name": "SEEK_REDUX",
+      "kind": "jsAssignment",
+      "marker": "window.SEEK_REDUX_DATA = "
+    }
+  ],
+  "listing": {
+    "cardsStrategy": "jsonArray",
+    "cardsState": "SEEK_REDUX",
+    "cardsJsonPath": "$.results.results.jobs",
+    "cardSelector": "article[data-testid=job-card]",
+    "urlTemplate": "https://my.jobstreet.com/job/{externalId}",
+    "requiredFields": ["title", "externalId", "url"],
+    "fields": {
+      "title": [
+        { "strategy": "json", "path": "title" },
+        { "strategy": "css", "selector": "h3 a[data-automation=jobTitle]" }
+      ],
+      "companyName": [
+        { "strategy": "json", "path": "companyName" },
+        { "strategy": "css", "selector": "a[data-automation=jobCompany]" }
+      ],
+      "location": [
+        { "strategy": "json", "path": "locations[0].label" },
+        { "strategy": "css", "selector": "[data-automation=jobCardLocation]" }
+      ],
+      "description": [
+        { "strategy": "json", "path": "teaser" },
+        { "strategy": "css", "selector": "[data-automation=jobShortDescription]" }
+      ],
+      "salaryText": [
+        { "strategy": "json", "path": "salaryLabel" },
+        { "strategy": "css", "selector": "[data-automation=jobSalary]" }
+      ],
+      "employmentType": [
+        { "strategy": "json", "path": "workTypes[0]" }
+      ],
+      "category": [
+        { "strategy": "json", "path": "classifications[0].classification.description" }
+      ],
+      "externalId": [
+        { "strategy": "json", "path": "id" },
+        { "strategy": "attr", "selector": "article[data-job-id]", "attribute": "data-job-id" }
+      ],
+      "postedAt": [
+        { "strategy": "json", "path": "listingDate" }
+      ],
+      "postedText": [
+        { "strategy": "json", "path": "listingDateDisplay" },
+        { "strategy": "css", "selector": "[data-automation=jobListingDate]" }
+      ]
+    }
+  },
+  "detail": {
+    "verified": false,
+    "requiredFields": [],
+    "fields": {
+      "title": [
+        { "strategy": "jsonld", "path": "title" },
+        { "strategy": "css", "selector": "h1[data-automation=job-detail-title]" }
+      ],
+      "companyName": [
+        { "strategy": "jsonld", "path": "hiringOrganization.name" }
+      ],
+      "location": [
+        { "strategy": "jsonld", "path": "jobLocation.address.addressLocality" }
+      ],
+      "postedAt": [
+        { "strategy": "jsonld", "path": "datePosted" }
+      ],
+      "description": [
+        { "strategy": "jsonld", "path": "description" },
+        { "strategy": "css", "selector": "[data-automation=jobAdDetails]" }
+      ]
+    }
+  }
+}

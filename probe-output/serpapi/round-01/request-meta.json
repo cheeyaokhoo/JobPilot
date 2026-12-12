@@ -1,0 +1,11 @@
+﻿{
+    "requestedAt":  "2026-12-12T06:09:06.8190758Z",
+    "engine":  "google_jobs",
+    "query":  "software engineer",
+    "location":  "Kuala Lumpur, Malaysia",
+    "gl":  "my",
+    "hl":  "en",
+    "status":  200,
+    "jobsReturned":  10,
+    "hasNextPageToken":  true
+}

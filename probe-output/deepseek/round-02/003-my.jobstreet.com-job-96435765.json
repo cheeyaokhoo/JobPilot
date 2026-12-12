@@ -1,0 +1,5 @@
+﻿{
+    "url":  "https://my.jobstreet.com/job/96435765",
+    "status":  404,
+    "errorBody":  "{\"error\":{\"message\":\"failed to fetch URL (request_id: 568997a7-e892-4d2a-8ac9-48fbe77f48c4)\",\"type\":\"not_found_error\",\"param\":null,\"code\":\"not_found_error\"}}"
+}

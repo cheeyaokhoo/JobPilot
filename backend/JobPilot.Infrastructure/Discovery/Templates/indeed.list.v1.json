@@ -1,0 +1,61 @@
+{
+  "sourceCode": "indeed",
+  "templateVersion": 1,
+  "createdAt": "2026-12-12T14:00:00+08:00",
+  "documentType": "html",
+  "notes": "Grounded in the user-saved Indeed Malaysia search page (browser 'Save page as' capture of server-rendered HTML). Cards are the server-rendered div.job_seen_beacon elements; the saved page also embeds a large window._initialData script, which this template deliberately does not read because it contains session and anti-bot data. Detail rules are best-effort and verified=false: no saved Indeed detail page exists, so detail selectors were not confirmed against real detail markup. Indeed is not a seeded JobPilot source and collection remains disabled until an approved access route exists.",
+  "verifiedAgainstSamples": [
+    "probe-samples/indeed/1,000+ Software Developer Jobs, Employment 12 December 2026_ Indeed.html"
+  ],
+  "embeddedStates": [],
+  "listing": {
+    "cardsStrategy": "css",
+    "cardSelector": "div.job_seen_beacon",
+    "urlTemplate": "https://malaysia.indeed.com/viewjob?jk={externalId}",
+    "requiredFields": ["title", "externalId", "url"],
+    "fields": {
+      "title": [
+        { "strategy": "attr", "selector": "h3.jobTitle a span[title]", "attribute": "title" },
+        { "strategy": "css", "selector": "h3.jobTitle a" }
+      ],
+      "companyName": [
+        { "strategy": "css", "selector": "span[data-testid=company-name]" }
+      ],
+      "location": [
+        { "strategy": "css", "selector": "div[data-testid=text-location]" }
+      ],
+      "salaryText": [
+        { "strategy": "css", "selector": "li.salary-snippet-container span" }
+      ],
+      "externalId": [
+        { "strategy": "attr", "selector": "a[data-jk]", "attribute": "data-jk" }
+      ]
+    }
+  },
+  "detail": {
+    "verified": false,
+    "requiredFields": [],
+    "fields": {
+      "title": [
+        { "strategy": "jsonld", "path": "title" },
+        { "strategy": "css", "selector": "h1.jobsearch-JobInfoHeader-title" },
+        { "strategy": "css", "selector": "h1[data-testid=jobsearch-JobInfoHeader-title]" }
+      ],
+      "companyName": [
+        { "strategy": "jsonld", "path": "hiringOrganization.name" },
+        { "strategy": "css", "selector": "[data-testid=inlineHeader-companyName]" }
+      ],
+      "location": [
+        { "strategy": "jsonld", "path": "jobLocation.address.addressLocality" },
+        { "strategy": "css", "selector": "[data-testid=inlineHeader-companyLocation]" }
+      ],
+      "postedAt": [
+        { "strategy": "jsonld", "path": "datePosted" }
+      ],
+      "description": [
+        { "strategy": "jsonld", "path": "description" },
+        { "strategy": "css", "selector": "#jobDescriptionText" }
+      ]
+    }
+  }
+}

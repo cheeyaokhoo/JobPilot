@@ -1,0 +1,42 @@
+{
+  "sourceCode": "ricebowl-maukerja",
+  "templateVersion": 1,
+  "createdAt": "2026-12-12T15:30:00+08:00",
+  "documentType": "html",
+  "notes": "Shared detail template for Ricebowl (www.ricebowl.my, English) and MauKerja (www.maukerja.my, Malay). Both sites run the same Nuxt platform and share one job database: the same 10-character job id appears on both sites with a site-language slug (/job/{id}-{slug}). Data is the schema.org JobPosting JSON-LD block; identifier.value is the shared job id. Title, description and occupationalCategory are in the site language (MauKerja is often Malay); company, location, salary and dates are identical. Note: the source reports baseSalary.unitText MONTH even for some part-time hourly-looking values (12-24); the value is stored as reported. Verified against four live detail pages per site fetched by the JobPilot polite probe on 2026-12-12, including the same job ids on both sites.",
+  "verifiedAgainstSamples": [
+    "probe-output/ricebowl/round-02/004-www.ricebowl.my-job-1LI7k1NPnp-sales-assistant-manager.html",
+    "probe-output/ricebowl/round-02/005-www.ricebowl.my-job-80ZIiYzgRF-part-time-sales-assistant-watsons-jalan-ali-muar.html",
+    "probe-output/ricebowl/round-02/006-www.ricebowl.my-job-Ay2T5sYkyw-assistant-quantity-surveyor-mandarin-speakers.html",
+    "probe-output/ricebowl/round-02/007-www.ricebowl.my-job-wNLGEWPC4x-fresh-market-assistant-jaya-grocer-centro-mall-klang.html",
+    "probe-output/maukerja/round-02/004-www.maukerja.my-job-1LI7k1NPnp-sales-assistant-manager.html",
+    "probe-output/maukerja/round-02/005-www.maukerja.my-job-80ZIiYzgRF-part-time-pembantu-jualan-watsons-jalan-ali-muar.html",
+    "probe-output/maukerja/round-02/006-www.maukerja.my-job-Ay2T5sYkyw-assistant-quantity-surveyor-mandarin-speakers.html",
+    "probe-output/maukerja/round-02/007-www.maukerja.my-job-rRXHWXKRTd-pembantu-pasar-raya-jaya-grocer-gurney-paragon.html"
+  ],
+  "embeddedStates": [],
+  "detail": {
+    "verified": true,
+    "requiredFields": ["title", "companyName", "externalId", "description"],
+    "fields": {
+      "externalId": [ { "strategy": "jsonld", "path": "identifier.value" } ],
+      "canonicalUrl": [ { "strategy": "jsonld", "path": "url" } ],
+      "title": [ { "strategy": "jsonld", "path": "title" } ],
+      "companyName": [ { "strategy": "jsonld", "path": "hiringOrganization.name" } ],
+      "location": [ { "strategy": "jsonld", "path": "jobLocation.address.addressLocality" } ],
+      "region": [ { "strategy": "jsonld", "path": "jobLocation.address.addressRegion" } ],
+      "description": [ { "strategy": "jsonld", "path": "description" } ],
+      "salaryMin": [ { "strategy": "jsonld", "path": "baseSalary.value.minValue" } ],
+      "salaryMax": [ { "strategy": "jsonld", "path": "baseSalary.value.maxValue" } ],
+      "salaryCurrency": [
+        { "strategy": "jsonld", "path": "baseSalary.currency" },
+        { "strategy": "jsonld", "path": "salaryCurrency" }
+      ],
+      "salaryUnit": [ { "strategy": "jsonld", "path": "baseSalary.value.unitText" } ],
+      "employmentType": [ { "strategy": "jsonld", "path": "employmentType[0]" } ],
+      "category": [ { "strategy": "jsonld", "path": "occupationalCategory" } ],
+      "postedAt": [ { "strategy": "jsonld", "path": "datePosted" } ],
+      "validThrough": [ { "strategy": "jsonld", "path": "validThrough" } ]
+    }
+  }
+}

@@ -1,0 +1,37 @@
+﻿{
+    "requestCount":  3,
+    "endpoint":  "https://api.deepseek.com/v1/tools/fetch",
+    "generatedAt":  "2026-12-12T06:10:59.1456116Z",
+    "results":  [
+                    {
+                        "sequence":  1,
+                        "url":  "https://example.com/",
+                        "status":  200,
+                        "title":  "Example Domain",
+                        "contentLength":  916,
+                        "error":  null,
+                        "elapsedMs":  302,
+                        "savedFile":  "D:\\1)Job\\JobPilot\\probe-output\\deepseek\\round-02\\001-example.com.json"
+                    },
+                    {
+                        "sequence":  2,
+                        "url":  "https://my.jobstreet.com/job/96372415",
+                        "status":  404,
+                        "title":  null,
+                        "contentLength":  0,
+                        "error":  null,
+                        "elapsedMs":  11445,
+                        "savedFile":  "D:\\1)Job\\JobPilot\\probe-output\\deepseek\\round-02\\002-my.jobstreet.com-job-96372415.json"
+                    },
+                    {
+                        "sequence":  3,
+                        "url":  "https://my.jobstreet.com/job/96435765",
+                        "status":  404,
+                        "title":  null,
+                        "contentLength":  0,
+                        "error":  null,
+                        "elapsedMs":  11586,
+                        "savedFile":  "D:\\1)Job\\JobPilot\\probe-output\\deepseek\\round-02\\003-my.jobstreet.com-job-96435765.json"
+                    }
+                ]
+}
