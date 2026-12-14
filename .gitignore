@@ -37,15 +37,23 @@ appsettings.*.local.json
 Thumbs.db
 Desktop.ini
 
-# Raw browser-saved probe pages can contain account, session, CSRF and personal data.
-# They stay local; only sanitized excerpts under backend/JobPilot.Tests/Fixtures are committed.
-probe-samples/**/*.html
-probe-samples/**/*_files/
-probe-samples/**/*.download
+# Local data folders (databases and anything else written at runtime)
+**/App_Data/
+**/node_modules/
 
-# Phase 2G raw probe responses larger than 1 MB (full job sitemaps, a third-party JS bundle).
-# They stay local; requests.jsonl/summary.json keep their metadata and test fixtures keep excerpts.
-probe-output/hiredly/round-01/003-my.hiredly.com-sitemap-jobs.xml
-probe-output/ricebowl/round-02/003-www.ricebowl.my-rb_job1.xml.xml
-probe-output/maukerja/round-02/003-www.maukerja.my-mk_job1.xml.xml
-probe-output/myfuturejobs/round-02/002-*main.*.js*
+# Raw browser-saved probe pages can contain account, session, CSRF and personal data.
+# Everything under probe-samples/ stays local except the README and the .gitkeep placeholders;
+# only sanitized excerpts under backend/JobPilot.Tests/Fixtures are committed.
+probe-samples/**/*
+!probe-samples/*/
+!probe-samples/README.md
+!probe-samples/**/.gitkeep
+
+# Raw probe responses (HTML pages, sitemaps, JS bundles, fetched page JSON) stay local.
+# Kept: *.md reports, requests.jsonl, robots.txt, app-smoke/ logs, per-round summary.json,
+# and the sanitized SerpApi sample with its request/quota metadata.
+probe-output/**/round-*/*
+!probe-output/**/round-*/summary.json
+!probe-output/**/round-*/*.sanitized.json
+!probe-output/**/round-*/request-meta.json
+!probe-output/**/round-*/account-quota.json

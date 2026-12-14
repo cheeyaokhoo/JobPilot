@@ -2,7 +2,7 @@
 
 ## Scope and current state
 
-Phase 2F establishes the shared job data model, persistence, normalization rules, source adapter boundary, and internal discovery orchestration. It does not add frontend screens, HTTP endpoints, a hosted worker, a schedule, or an operational source integration. The discovery service runs only when called by backend code. The four initial source records are seeded disabled, and their adapters are unavailable placeholders.
+Phase 2F establishes the shared job data model, persistence, normalization rules, source adapter boundary, and internal discovery orchestration. It does not add frontend screens or HTTP endpoints. When Phase 2F shipped (2026-12-08) it also had no hosted worker, schedule or operational source integration, and the four initial sources were disabled placeholders. Later phases added a SerpApi channel, direct crawlers and a scheduler; the current state is in the source table below and in [Project status](../PROJECT_STATUS.md).
 
 The data is global shared catalogue data. No job or source record stores a user's preferences, saved state, notes, match result, or other personal information. User-owned job workflows must be modeled separately and scoped to the authenticated principal on the backend.
 
@@ -43,16 +43,37 @@ Each source run is serializable and limited to 500 observed listings. A bad reco
 
 Adapters implement `IJobSourceAdapter` in the Application layer; Infrastructure registers the current source adapters. An adapter must return raw listing fields and must report whether it is operational. Add a real adapter only after its collection method and access authorization are confirmed, then add adapter-specific normalization/ingestion tests and update this document.
 
-As reviewed on 2026-12-08, all source records and adapters are disabled:
+### Current source status (updated 2026-12-14)
 
-| Source | Current state | Reason |
+Every `JobSource` row is still seeded disabled (`IsEnabled = false`); an operator enables a source with `--discovery-source --code <code> --enable`. "Operational" means an adapter exists and can run.
+
+| Source (`code`) | Current state | Collection route |
+|---|---|---|
+| JobStreet (`jobstreet`) | Not crawled directly (Cloudflare 403, restrictive terms) | Listings only through SerpApi Google Jobs application links; DeepSeek Fetch enrichment disabled |
+| Indeed (`indeed`) | Not crawled directly (Cloudflare 403) | Listings only through SerpApi application links |
+| Hiredly (`hiredly`) | Operational direct adapter (Phase 2G) | Polite crawler: list pages + JSON-LD detail |
+| Ricebowl (`ricebowl`) | Operational direct adapter (Phase 2G) | Polite crawler: job sitemap + JSON-LD detail |
+| MauKerja (`maukerja`) | Operational direct adapter (Phase 2G, shared class with Ricebowl) | Same as Ricebowl; jobs linked by the shared 10-character id |
+| MYFutureJobs (`myfuturejobs`) | Not implemented (browser-rendered SPA) | None |
+| Google Jobs (`google_jobs`) | Operational discovery channel | SerpApi; listings stored under the real source |
+| Other (`other`) | Attribution bucket | Unrecognized application-link domains from SerpApi |
+
+The source terms reviewed below are unchanged. The user accepted the robots.txt risk for the Phase 2G crawlers; enabling a source remains the operator's decision.
+
+### Source review snapshot, 2026-12-08 (historical)
+
+This is the review recorded when Phase 2F shipped. It is kept for reference; the table above is the current state.
+
+As reviewed on 2026-12-08, all source records and adapters were disabled:
+
+| Source | State on 2026-12-08 | Reason |
 |---|---|---|
 | JobStreet Malaysia | Disabled placeholder | Its [terms](https://my.jobstreet.com/terms) and [robots policy](https://my.jobstreet.com/robots.txt) restrict automated gathering/scraping without written permission; no approved feed or permission is configured. |
 | Ricebowl Malaysia | Disabled placeholder | The [terms](https://www.ricebowl.my/terms-condition) require authorization for systematic collection; no permission or approved feed is configured. |
 | MauKerja Malaysia | Disabled placeholder | Its [terms](https://www.maukerja.my/terms-condition) prohibit systematic automated extraction absent prior written consent; none is configured. |
 | Hiredly Malaysia | Disabled placeholder | A public jobs page exists, but an authorized automated collection route and applicable permission have not been confirmed. |
 
-These source reviews are a status snapshot, not permanent legal advice or authorization. Recheck the current source terms and obtain the relevant permission or approved feed before enabling collection. No browser scraping or direct API integration is implemented.
+These source reviews are a status snapshot, not permanent legal advice or authorization. Recheck the current source terms before enabling collection. No browser scraping is implemented.
 
 ### Operational probe attempt, 2026-12-09
 
@@ -64,7 +85,7 @@ The user decided to crawl Hiredly, Ricebowl and MauKerja directly at low frequen
 
 ### Google Jobs discovery channel and DeepSeek enrichment, 2026-12-12
 
-Direct source collection remains blocked. Discovery was instead implemented as a SerpApi Google Jobs channel (`google_jobs` source) whose application links are attributed to real source rows, and JobStreet detail enrichment was implemented through the DeepSeek Fetch API (disabled by default because only 2/10 sampled JobStreet pages were retrievable). This adds the seeded sources `indeed`, `other`, `google_jobs`, minimal provenance/enrichment columns on `JobSourceListing`, and the `AddGoogleJobsDiscoveryAndEnrichment` migration per provider. The existing `IJobSourceAdapter` boundary is unchanged; the channel uses a dedicated `IGoogleJobsSourceAdapter` because one run produces listings for multiple sources. See [SerpApi Google Jobs and DeepSeek enrichment](serpapi-google-jobs-and-deepseek-enrichment.md).
+Direct JobStreet/Indeed collection remains blocked. Discovery was instead implemented as a SerpApi Google Jobs channel (`google_jobs` source) whose application links are attributed to real source rows, and JobStreet detail enrichment was implemented through the DeepSeek Fetch API (disabled by default because only 2/10 sampled JobStreet pages were retrievable). This adds the seeded sources `indeed`, `other`, `google_jobs`, minimal provenance/enrichment columns on `JobSourceListing`, and the `AddGoogleJobsDiscoveryAndEnrichment` migration per provider. The existing `IJobSourceAdapter` boundary is unchanged; the channel uses a dedicated `IGoogleJobsSourceAdapter` because one run produces listings for multiple sources. See [SerpApi Google Jobs and DeepSeek enrichment](serpapi-google-jobs-and-deepseek-enrichment.md).
 
 ## Migration and verification
 

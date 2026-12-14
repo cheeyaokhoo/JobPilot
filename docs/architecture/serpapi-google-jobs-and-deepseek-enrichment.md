@@ -17,8 +17,9 @@ This phase replaces direct JobStreet/Indeed scraping — which their Cloudflare 
   direct HTTP request to JobStreet/Indeed is part of the product.
 
 The Google Jobs discovery service and enrichment service are invocable from the API project as
-manual operational commands (section "Manual operations"). No hosted scheduler or public HTTP
-endpoint is added in this phase.
+manual operational commands (section "Manual operations"). This phase added no hosted scheduler
+or public HTTP endpoint; Phase 2G later added a scheduler (off by default) that can run the Google
+Jobs channel.
 
 ## Data model changes
 
@@ -162,7 +163,10 @@ dotnet run --project backend/JobPilot.API -- --import-jobstreet-sample --html "p
 dotnet run --project backend/JobPilot.API -- --enrich-jobstreet --force --limit 10
 ```
 
-Migrations are not applied at API startup; apply them explicitly, for example
+Migrations are not applied at API startup; apply them explicitly. Set `ConnectionStrings__Default`
+to the target database first (for SQLite, `Data Source=` plus the absolute path of
+`App_Data\jobpilot.db`); without it the design-time factory writes to a temporary `design.db`.
+For example
 
 ```powershell
 dotnet ef database update --project backend/JobPilot.Migrations.Sqlite --startup-project backend/JobPilot.API --context JobPilotDbContext -- --provider Sqlite
@@ -175,8 +179,10 @@ dotnet ef database update --project backend/JobPilot.Migrations.Sqlite --startup
   merge, template extraction/health and schema tests are covered by xUnit against SQLite and
   recorded fixtures/mocks. No automated test calls SerpApi or DeepSeek.
 - PostgreSQL migration application/runtime is not verified here (SQL generation only).
-- No scheduled worker: the discovery/enrichment commands must be invoked by an operator until
-  scheduling is approved. The 80% quota rule is enforced inside `GoogleJobsDiscoveryService`.
+- Scheduling: when this phase shipped there was no scheduled worker. Since Phase 2G the Google
+  Jobs channel can also run from the scheduler (off by default, and the `google_jobs` source must
+  be enabled); enrichment is still manual only. The 80% quota rule is enforced inside
+  `GoogleJobsDiscoveryService`.
 - The sampled Google Jobs page contained no JobStreet apply links, so JobStreet attribution was
   validated by unit tests/fixtures rather than by a live SerpApi result. Indeed was present (4 links).
 - The saved Indeed page contains the user's email/CSRF/session data; raw saved pages are not
