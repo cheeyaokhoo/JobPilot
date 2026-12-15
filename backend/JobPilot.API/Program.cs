@@ -46,6 +46,13 @@ builder.Services.AddOpenApi(options =>
                 Description = "HTTP-only ASP.NET Core Identity application cookie (JobPilot.Auth). Obtain the CSRF request token from GET /api/v1/security/csrf-token."
             }
         };
+        foreach (var path in document.Paths.Where(p => p.Key.StartsWith("/api/v1/jobs", StringComparison.Ordinal)))
+        {
+            if (path.Value.Operations == null) continue;
+            foreach (var operation in path.Value.Operations.Values)
+                operation.Security = [new OpenApiSecurityRequirement
+                    { [new OpenApiSecuritySchemeReference("CookieAuth", document)] = [] }];
+        }
         return Task.CompletedTask;
     });
     options.AddOperationTransformer((operation, context, _) =>
@@ -188,7 +195,8 @@ if (recoveryRequested)
 
 // Phase 2G operator commands: run all scheduled discovery sources once, toggle a source, report
 // aggregator listings. They run the same guarded, polite services the hosted scheduler uses.
-var runAllRequested = args.Contains("--discovery-run-all", StringComparer.Ordinal);
+var serpApiAccountRequested = args.Contains("--serpapi-account", StringComparer.Ordinal);
+var runAllRequested = !serpApiAccountRequested && args.Contains("--discovery-run-all", StringComparer.Ordinal);
 var sourceToggleRequested = args.Contains("--discovery-source", StringComparer.Ordinal);
 var aggregatorReportRequested = args.Contains("--aggregator-report", StringComparer.Ordinal);
 if (runAllRequested || sourceToggleRequested || aggregatorReportRequested)
@@ -219,7 +227,6 @@ if (runAllRequested || sourceToggleRequested || aggregatorReportRequested)
 }
 
 // Manual discovery/enrichment commands. They are smoke/operation tools, not part of the public API.
-var serpApiAccountRequested = args.Contains("--serpapi-account", StringComparer.Ordinal);
 var googleJobsSmokeRequested = args.Contains("--google-jobs-smoke", StringComparer.Ordinal);
 var googleJobsRunRequested = args.Contains("--google-jobs-run", StringComparer.Ordinal);
 var deepSeekSmokeRequested = args.Contains("--deepseek-fetch-smoke", StringComparer.Ordinal);
@@ -254,10 +261,18 @@ if (serpApiAccountRequested || googleJobsSmokeRequested || googleJobsRunRequeste
             Environment.ExitCode = 2;
             return;
         }
-        var quota = await adapter.GetQuotaAsync(CancellationToken.None);
-        PrintQuota(quota);
+        try { PrintQuota(await adapter.GetQuotaAsync(CancellationToken.None)); }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error is InvalidDataException ? "Invalid account response." : "Account quota unavailable.");
+            Environment.ExitCode = 2;
+        }
         return;
     }
+
+    using var googleStop = new CancellationTokenSource();
+    if (googleJobsSmokeRequested || googleJobsRunRequested)
+        Console.CancelKeyPress += (_, eventArgs) => { eventArgs.Cancel = true; googleStop.Cancel(); };
 
     if (googleJobsSmokeRequested)
     {
@@ -268,12 +283,12 @@ if (serpApiAccountRequested || googleJobsSmokeRequested || googleJobsRunRequeste
             Location = GetArgumentValue(args, "--location") ?? googleOptions.Location,
             Gl = googleOptions.Gl,
             Hl = googleOptions.Hl,
-            MaxSearchesPerRun = 1,
+            MaxSearchesPerRun = Math.Min(1, googleOptions.MaxSearchesPerRun),
             PagesPerKeyword = 1,
             ConfiguredMonthlyQuota = googleOptions.MonthlyQuota,
             QuotaStopThresholdPercent = googleOptions.QuotaStopThresholdPercent
         };
-        var exitCode = await RunGoogleJobsSmokeAsync(adapter, smokeSettings, CancellationToken.None);
+        var exitCode = await RunGoogleJobsSmokeAsync(adapter, smokeSettings, googleStop.Token);
         Environment.ExitCode = exitCode;
         return;
     }
@@ -281,7 +296,7 @@ if (serpApiAccountRequested || googleJobsSmokeRequested || googleJobsRunRequeste
     if (googleJobsRunRequested)
     {
         var service = services.GetRequiredService<GoogleJobsDiscoveryService>();
-        var runResult = await service.RunAsync(CancellationToken.None);
+        var runResult = await service.RunAsync(googleStop.Token);
         Console.WriteLine($"Google Jobs run: status={runResult.Status} discovered={runResult.JobsDiscovered} created={runResult.JobsCreated} updated={runResult.JobsUpdated} duplicates={runResult.DuplicatesDetected} skipped={runResult.JobsSkipped} errors={runResult.Errors} searchesUsed={runResult.SearchesUsed}");
         if (!string.IsNullOrWhiteSpace(runResult.ErrorSummary)) Console.WriteLine("errorSummary=" + runResult.ErrorSummary);
         if (runResult.Quota is not null) PrintQuota(runResult.Quota);
@@ -355,6 +370,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "JobPilot API v1"));
 }
 
+app.MapExplorer();
 var platform = app.MapGroup("/api/v1").WithTags("Platform");
 var searchProfile = app.MapGroup("/api/v1/search-profile").WithTags("Search Profile").RequireAuthorization();
 searchProfile.MapGet("", async (System.Security.Claims.ClaimsPrincipal principal, UserManager<ApplicationUser> users, SearchProfileStore store, CancellationToken cancellationToken) =>
@@ -583,27 +599,16 @@ static async Task<int> ToggleSourceAsync(JobPilotDbContext db, IReadOnlyList<str
     return 0;
 }
 
-// Counts existing listings whose URL is on the aggregator/excluded-domain list. Nothing is deleted.
+// Read-only counts. Never print navigation URLs or query strings.
 static async Task<int> PrintAggregatorReportAsync(IServiceProvider services, CancellationToken cancellationToken)
 {
-    var db = services.GetRequiredService<JobPilotDbContext>();
-    var domains = services.GetRequiredService<IOptions<GoogleJobsOptions>>().Value.EffectiveExcludedApplicationDomains;
-    var rows = await db.JobSourceListings.AsNoTracking()
-        .Join(db.JobSources.AsNoTracking(), listing => listing.JobSourceId, source => source.Id, (listing, source) => new { source.Code, listing.JobId, Url = listing.CanonicalUrl ?? listing.OriginalUrl })
-        .ToListAsync(cancellationToken);
-    var matches = rows.Where(row => JobSourceUrlMapper.IsExcludedDomain(row.Url, domains)).ToList();
-    Console.WriteLine($"Excluded domains: {string.Join(", ", domains)}");
-    Console.WriteLine($"Existing listings on excluded domains: {matches.Count} of {rows.Count} (not deleted)");
-    foreach (var group in matches.GroupBy(row => new Uri(row.Url).Host).OrderByDescending(group => group.Count()))
-        Console.WriteLine($"  {group.Key}: {group.Count()}");
-    var jobsOnlyExcluded = rows.GroupBy(row => row.JobId)
-        .Count(group => group.All(row => JobSourceUrlMapper.IsExcludedDomain(row.Url, domains)));
-    Console.WriteLine($"Jobs whose every listing is on an excluded domain: {jobsOnlyExcluded}");
+    Console.WriteLine(await ApplicationLinkReport.ReadAsync(services.GetRequiredService<JobPilotDbContext>(),
+        services.GetRequiredService<ApplicationLinks>(), services.GetRequiredService<TimeProvider>().GetUtcNow(), cancellationToken));
     return 0;
 }
 
 static void PrintQuota(SerpApiQuota quota) =>
-    Console.WriteLine($"SerpApi quota: plan={quota.PlanName ?? "unknown"} monthly={quota.SearchesPerMonth?.ToString() ?? "unknown"} remaining={quota.TotalSearchesLeft?.ToString() ?? quota.PlanSearchesLeft?.ToString() ?? "unknown"} usedThisMonth={quota.ThisMonthUsage?.ToString() ?? "unknown"} lastHour={quota.LastHourSearches?.ToString() ?? "unknown"}");
+    Console.WriteLine($"SerpApi quota: monthly={quota.SearchesPerMonth?.ToString() ?? "unknown"} totalLeft={quota.TotalSearchesLeft?.ToString() ?? "unknown"} planLeft={quota.PlanSearchesLeft?.ToString() ?? "unknown"} usedThisMonth={quota.ThisMonthUsage?.ToString() ?? "unknown"} lastHour={quota.LastHourSearches?.ToString() ?? "unknown"}");
 
 static async Task<int> RunGoogleJobsSmokeAsync(IGoogleJobsSourceAdapter adapter, GoogleJobsRunSettings settings, CancellationToken cancellationToken)
 {
@@ -614,15 +619,11 @@ static async Task<int> RunGoogleJobsSmokeAsync(IGoogleJobsSourceAdapter adapter,
     }
 
     Console.WriteLine($"Google Jobs smoke: query='{settings.Keywords.FirstOrDefault()}' location='{settings.Location}' maxSearches=1");
-    SerpApiQuota? before = null;
-    try { before = await adapter.GetQuotaAsync(cancellationToken); PrintQuota(before); }
-    catch (Exception exception) { Console.Error.WriteLine("quota check failed: " + SecretRedaction.Redact(exception.Message, null)); }
 
     var jobs = 0;
     var links = 0;
     var sourceCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
     var fieldHits = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-    var samples = new List<string>();
     try
     {
         await foreach (var job in adapter.DiscoverAsync(settings, cancellationToken))
@@ -640,13 +641,12 @@ static async Task<int> RunGoogleJobsSmokeAsync(IGoogleJobsSourceAdapter adapter,
             Hit("employmentType", !string.IsNullOrWhiteSpace(job.EmploymentType));
             Hit("postedAt", !string.IsNullOrWhiteSpace(job.PostedText));
             Hit("applyLinks", job.ApplicationLinks.Count > 0);
-            if (samples.Count < 5)
-                samples.Add($"{job.Title} | {job.CompanyName} | via={job.Via} | sources={string.Join(',', job.ApplicationLinks.Select(link => link.SourceCode).Distinct())} | salary={job.SalaryText ?? "-"} | posted={job.PostedText ?? "-"}");
         }
     }
     catch (Exception exception)
     {
-        Console.Error.WriteLine("Google Jobs smoke failed: " + SecretRedaction.Redact(exception.Message, null));
+        Console.Error.WriteLine(exception is SourceBlockedException or InvalidDataException
+            ? exception.Message : "Google Jobs smoke failed during account verification or search.");
         return 2;
     }
 
@@ -654,10 +654,8 @@ static async Task<int> RunGoogleJobsSmokeAsync(IGoogleJobsSourceAdapter adapter,
     Console.WriteLine("sourceDistribution=" + string.Join(", ", sourceCounts.OrderByDescending(pair => pair.Value).Select(pair => $"{pair.Key}:{pair.Value}")));
     if (jobs > 0)
         Console.WriteLine("fieldCompleteness=" + string.Join(", ", fieldHits.Select(pair => $"{pair.Key}:{pair.Value * 100 / jobs}%")));
-    foreach (var sample in samples) Console.WriteLine("sample: " + sample);
+    if (adapter.BudgetStopReason is { } stop) Console.WriteLine(stop);
 
-    try { PrintQuota(await adapter.GetQuotaAsync(cancellationToken)); }
-    catch (Exception exception) { Console.Error.WriteLine("quota check failed: " + SecretRedaction.Redact(exception.Message, null)); }
     return 0;
 }
 

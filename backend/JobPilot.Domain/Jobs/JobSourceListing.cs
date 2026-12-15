@@ -16,6 +16,8 @@ public sealed class JobSourceListing
     public DateTimeOffset FirstSeenAt { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }
     public DateTimeOffset? LastUpdatedAt { get; set; }
+    public DateTimeOffset? LastVerifiedAt { get; set; }
+    public DateTimeOffset? SourceExpiresAt { get; set; }
     public JobSourceStatus SourceStatus { get; set; } = JobSourceStatus.Unknown;
     public required string ContentHash { get; set; }
 
@@ -28,6 +30,8 @@ public sealed class JobSourceListing
     // original source text is retained for display and for later re-normalization.
     public string? SourcePostedText { get; set; }
     public string? OriginalSalaryText { get; set; }
+    public string? SalaryEvidenceJson { get; set; }
+    public string? ApplicationUrlsJson { get; set; }
 
     // Detail enrichment state. DetailEnrichedAt gates the re-check interval; the hash lets a
     // later enrichment run detect that the fetched detail content changed.

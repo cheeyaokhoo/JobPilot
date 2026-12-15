@@ -8,6 +8,23 @@ namespace JobPilot.Tests;
 
 public sealed class GoogleJobsAdapterTests
 {
+    [Fact]
+    public async Task SameSourceIdKeepsDistinctObservedOptionsUntilPersistence()
+    {
+        var factory = CreateFactory("""
+            {"jobs_results":[{"title":"Developer","company_name":"Example","apply_options":[
+              {"link":"https://malaysia.indeed.com/rc/clk?jk=abc&ref=one"},
+              {"link":"https://malaysia.indeed.com/rc/clk?jk=abc&ref=two"},
+              {"link":"https://malaysia.indeed.com/rc/clk?jk=abc&ref=two"}]}]}
+            """);
+        var adapter = new SerpApiGoogleJobsAdapter(factory, Options.Create(CreateOptions()));
+        var jobs = new List<RawGoogleJob>();
+        await foreach (var job in adapter.DiscoverAsync(CreateSettings(), default)) jobs.Add(job);
+        var links = Assert.Single(jobs).ApplicationLinks;
+        Assert.Single(links.Select(x => x.Url).Distinct());
+        Assert.Equal(2, links.Select(x => x.ObservedUrl).Distinct().Count());
+    }
+
     private static readonly string FixturePath = TestRepositoryPaths.Fixture(
         "backend", "JobPilot.Tests", "Fixtures", "SerpApi", "google_jobs_software_engineer.json");
 
@@ -78,6 +95,8 @@ public sealed class GoogleJobsAdapterTests
         Assert.Matches("^[0-9a-f]{16}$", indeedLink.ExternalJobId);
         Assert.Contains("jk=", indeedLink.Url, StringComparison.Ordinal);
         Assert.DoesNotContain("utm_campaign", indeedLink.Url, StringComparison.OrdinalIgnoreCase);
+        Assert.NotNull(indeedLink.ObservedUrl);
+        Assert.Contains("jk=", indeedLink.ObservedUrl);
 
         var salaryJob = jobs.First(job => job.SalaryText is not null);
         Assert.Contains("RM", salaryJob.SalaryText, StringComparison.Ordinal);
@@ -115,7 +134,7 @@ public sealed class GoogleJobsAdapterTests
         Assert.Contains("429", exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("super-secret-api-key", exception.Message, StringComparison.Ordinal);
         Assert.Single(factory.Requests, request => request.RequestUri!.AbsolutePath == "/search");
-        Assert.Equal(0, adapter.SearchesUsed);
+        Assert.Equal(1, adapter.SearchesUsed);
     }
 
     [Fact]

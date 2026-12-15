@@ -56,7 +56,7 @@ internal static class DirectSourceFixtures
             DiscoveryMode = DirectDiscoveryModes.Sitemap,
             SitemapUrl = $"https://{domain}/{prefix}_job.xml",
             ChildSitemapPattern = $@"/{prefix}_job\d+\.xml$",
-            MaxChildSitemaps = 1,
+            MaxChildSitemaps = 2,
             LastModifiedDays = 2,
             DetailTemplate = "ricebowl-maukerja.detail.v1",
             DetailUrlPattern = $@"^https://{domain.Replace(".", @"\.")}/job/[A-Za-z0-9]{{10}}-",
@@ -100,6 +100,8 @@ internal static class DirectSourceFixtures
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
                 + string.Concat(details.Select((detail, index) => $"<url><loc>{detail.Url}</loc><lastmod>2026-12-{12 - (index % 2)}</lastmod></url>"))
                 + "<url><loc>https://" + domain + "/job/OldOldOld1-old-job</loc><lastmod>2026-10-06</lastmod></url></urlset>");
+        fetcher.Add($"https://{domain}/{prefix}_job2.xml",
+            $"<urlset><url><loc>https://{domain}/job/OldOldOld1-old-job</loc><lastmod>2026-10-06</lastmod></url></urlset>");
         foreach (var (url, fixture) in details) fetcher.AddFile(url, fixture);
         return fetcher;
     }

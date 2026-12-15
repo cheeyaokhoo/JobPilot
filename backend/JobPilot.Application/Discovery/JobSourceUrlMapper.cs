@@ -21,7 +21,7 @@ public static class JobSourceUrlMapper
     public static string ResolveSourceCode(string? url)
     {
         if (!TryCreateHttpUri(url, out var uri)) return OtherSourceCode;
-        var host = uri.Host.ToLowerInvariant();
+        var host = NormalizedHost(uri);
         foreach (var (domain, sourceCode) in DomainMap)
         {
             if (host.Equals(domain, StringComparison.Ordinal) || host.EndsWith("." + domain, StringComparison.Ordinal))
@@ -108,11 +108,11 @@ public static class JobSourceUrlMapper
     public static bool IsExcludedDomain(string? url, IEnumerable<string>? excludedDomains)
     {
         if (excludedDomains is null || !TryCreateHttpUri(url, out var uri)) return false;
-        var host = uri.Host.ToLowerInvariant();
+        var host = NormalizedHost(uri);
         var labels = host.Split('.');
         foreach (var raw in excludedDomains)
         {
-            var entry = raw?.Trim().ToLowerInvariant();
+            var entry = raw?.Trim().TrimEnd('.').ToLowerInvariant();
             if (string.IsNullOrEmpty(entry)) continue;
             if (entry.EndsWith(".*", StringComparison.Ordinal))
             {
@@ -121,10 +121,14 @@ public static class JobSourceUrlMapper
                 if (index >= 0 && index < labels.Length - 1) return true;
                 continue;
             }
+            try { entry = new System.Globalization.IdnMapping().GetAscii(entry).ToLowerInvariant(); }
+            catch (ArgumentException) { continue; }
             if (host.Equals(entry, StringComparison.Ordinal) || host.EndsWith("." + entry, StringComparison.Ordinal)) return true;
         }
         return false;
     }
+
+    internal static string NormalizedHost(Uri uri) => uri.IdnHost.TrimEnd('.').ToLowerInvariant();
 
     private static bool TryCreateHttpUri(string? url, out Uri uri)
     {
@@ -132,6 +136,8 @@ public static class JobSourceUrlMapper
         if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed)) return false;
         if (parsed.Scheme is not ("http" or "https")) return false;
         if (!string.IsNullOrEmpty(parsed.UserInfo)) return false;
+        try { _ = NormalizedHost(parsed); }
+        catch (UriFormatException) { return false; }
         uri = parsed;
         return true;
     }

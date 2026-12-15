@@ -20,6 +20,7 @@
     "requiredFields": ["externalId", "slug", "title", "url"],
     "fields": {
       "externalId": [ { "strategy": "json", "path": "id" } ],
+      "applicationUrl": [ { "strategy": "json", "path": "externalJobUrl" } ],
       "slug": [ { "strategy": "json", "path": "slug" } ],
       "title": [ { "strategy": "json", "path": "title" } ],
       "companyName": [ { "strategy": "json", "path": "company.name" } ],

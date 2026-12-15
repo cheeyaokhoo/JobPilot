@@ -30,6 +30,8 @@ public sealed partial class JobDiscoveryRepository : IDirectSourceDiscoveryRepos
     {
         var matched = new HashSet<DirectSourceCandidate>();
         if (candidates.Count == 0) return matched;
+        DetachJobData();
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         var externalIds = candidates.Select(candidate => candidate.ExternalJobId).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         var canonicalUrls = candidates.Select(candidate => candidate.CanonicalUrl).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
 
@@ -45,14 +47,21 @@ public sealed partial class JobDiscoveryRepository : IDirectSourceDiscoveryRepos
 
         var byExternalId = recent.Where(listing => listing.ExternalJobId is not null).ToLookup(listing => listing.ExternalJobId!, StringComparer.Ordinal);
         var byCanonical = recent.Where(listing => listing.CanonicalUrl is not null).ToLookup(listing => listing.CanonicalUrl!, StringComparer.Ordinal);
-        var now = DateTimeOffset.UtcNow;
+        var now = _clock.GetUtcNow();
         var touchedJobIds = new HashSet<Guid>();
         foreach (var candidate in candidates)
         {
             var hit = (candidate.ExternalJobId is not null ? byExternalId[candidate.ExternalJobId].FirstOrDefault() : null)
                 ?? (candidate.CanonicalUrl is not null ? byCanonical[candidate.CanonicalUrl].FirstOrDefault() : null);
             if (hit is null) continue;
+            if (source.Code is "ricebowl" or "maukerja" &&
+                (candidate.CanonicalUrl != hit.CanonicalUrl || candidate.ExternalJobId != hit.ExternalJobId ||
+                 candidate.LastModified > hit.DetailEnrichedAt || string.IsNullOrWhiteSpace(hit.OriginalDescription) ||
+                 _lifecycle.Evaluate(hit, source.Code, now) != Availability.Active))
+                continue;
             matched.Add(candidate);
+            if (candidate.CardApplicationUrl is { } card)
+                ApplicationEvidence.Merge(hit, [new(card, ApplicationOrigin.SourceCard, now)], _destinationLimit);
             hit.LastSeenAt = now;
             touchedJobIds.Add(hit.JobId);
         }
@@ -61,8 +70,10 @@ public sealed partial class JobDiscoveryRepository : IDirectSourceDiscoveryRepos
         {
             var jobs = await db.Jobs.Where(job => touchedJobIds.Contains(job.Id)).ToListAsync(cancellationToken);
             foreach (var job in jobs) job.LastSeenAt = now;
+            await RecalculateJobStatusesAsync(jobs, cancellationToken);
         }
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         db.ChangeTracker.Clear();
         return matched;
     }
@@ -143,24 +154,14 @@ public sealed partial class JobDiscoveryRepository : IDirectSourceDiscoveryRepos
         var source = await db.JobSources.AsNoTracking().SingleOrDefaultAsync(item => item.Code == sourceCode, cancellationToken);
         if (source is null) return new RunGuardDecision(false, 0, $"JobSource '{sourceCode}' does not exist.");
 
-        var running = await db.DiscoveryRuns
+        // No process identity or heartbeat is persisted. Age can end blocking, never prove abandonment.
+        var cutoff = nowUtc - staleAfter;
+        var counts = await db.DiscoveryRuns.AsNoTracking()
             .Where(run => run.JobSourceId == source.Id && run.Status == DiscoveryRunStatus.Running)
+            .GroupBy(run => run.StartedAt >= cutoff)
+            .Select(group => new { Fresh = group.Key, Count = group.Count() })
             .ToListAsync(cancellationToken);
-        var stale = running.Where(run => run.StartedAt < nowUtc - staleAfter).ToList();
-        foreach (var run in stale)
-        {
-            run.Status = DiscoveryRunStatus.Failed;
-            run.CompletedAt = nowUtc;
-            run.ErrorCount++;
-            run.ErrorSummary = AppendError(run.ErrorSummary,
-                $"Marked Failed by the scheduler: the run was still Running after {staleAfter.TotalMinutes:0} minutes (the process probably stopped).");
-        }
-        if (stale.Count > 0) await db.SaveChangesAsync(cancellationToken);
-        db.ChangeTracker.Clear();
-
-        var active = running.Count - stale.Count;
-        return active > 0
-            ? new RunGuardDecision(false, stale.Count, "A Running DiscoveryRun already exists for this source.")
-            : new RunGuardDecision(true, stale.Count, null);
+        if (counts.Any(x => x.Fresh)) return new(false, 0, DiscoveryExecution.Busy);
+        return new(true, counts.Sum(x => x.Count), null);
     }
 }

@@ -26,6 +26,7 @@
       "location": [ { "strategy": "jsonld", "path": "jobLocation.address.addressLocality" } ],
       "region": [ { "strategy": "jsonld", "path": "jobLocation.address.addressRegion" } ],
       "description": [ { "strategy": "jsonld", "path": "description" } ],
+      "salaryValue": [ { "strategy": "jsonld", "path": "baseSalary.value.value" } ],
       "salaryMin": [ { "strategy": "jsonld", "path": "baseSalary.value.minValue" } ],
       "salaryMax": [ { "strategy": "jsonld", "path": "baseSalary.value.maxValue" } ],
       "salaryCurrency": [

@@ -19,8 +19,14 @@ public sealed class DirectSourceRunTests
         db.ChangeTracker.Clear();
     }
 
+    private sealed class FixtureClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 12, 12, 8, 0, 0, TimeSpan.Zero);
+    }
+
+    private static readonly FixtureClock Clock = new();
     private static DirectSourceDiscoveryService Service(JobPilotDbContext db) =>
-        new(new JobDiscoveryRepository(db), new DirectSourceRunSettings());
+        new(new JobDiscoveryRepository(db, clock: Clock), new DirectSourceRunSettings(), Clock);
 
     private static FixtureFetcher RicebowlSite() => DirectSourceFixtures.SiteWithDetails("ricebowl",
         (DirectSourceFixtures.RicebowlWatsonsUrl, "ricebowl-detail-80ZIiYzgRF.html"),
@@ -29,6 +35,131 @@ public sealed class DirectSourceRunTests
     private static FixtureFetcher MauKerjaSite() => DirectSourceFixtures.SiteWithDetails("maukerja",
         (DirectSourceFixtures.MauKerjaWatsonsUrl, "maukerja-detail-80ZIiYzgRF.html"),
         (DirectSourceFixtures.MauKerjaSalesManagerUrl, "maukerja-detail-1LI7k1NPnp.html"));
+
+    private const string Root = "https://www.ricebowl.my/rb_job";
+    private static string Child(string url) => $"<urlset><url><loc>{url}</loc></url></urlset>";
+
+    [Theory]
+    [InlineData(false, 1, 2)]
+    [InlineData(true, 3, 2)]
+    public async Task ChildSelectionUsesValidatedUrlsThenDatesOrNumbers(bool dated, int first, int second)
+    {
+        string Entry(string url, int day) => $"<sitemap><loc>{url}</loc>" +
+            (dated ? $"<lastmod>2026-12-{day:00}</lastmod>" : "") + "</sitemap>";
+        var site = RicebowlSite().Add(Root + ".xml", "<sitemapindex>" +
+            Entry("https://foreign.example/rb_job4.xml", 12) + Entry("https://www.ricebowl.my/category.xml", 12) +
+            Entry(Root + "3.xml", 12) + Entry(Root + "3.xml", 12) + Entry(Root + "2.xml", 11) +
+            Entry(Root + "1.xml", 10) + "</sitemapindex>");
+        for (int i = 1; i <= 3; i++)
+            site.Add(Root + i + ".xml", Child(DirectSourceFixtures.RicebowlWatsonsUrl + "?utm_source=" + i));
+        var adapter = DirectSourceFixtures.RicebowlMauKerja("ricebowl", site);
+        var candidates = await adapter.DiscoverCandidatesAsync(new CrawlSession("ricebowl", adapter.Politeness), default);
+        Assert.Single(candidates);
+        Assert.Equal([Root + ".xml", Root + first + ".xml", Root + second + ".xml"], site.Requests);
+    }
+
+    [Fact]
+    public void DeduplicationRetainsNewestTimestampBeforeLimit()
+    {
+        var adapter = DirectSourceFixtures.RicebowlMauKerja("ricebowl", RicebowlSite());
+        adapter.Options.MaxCandidates = 2;
+        var now = Clock.GetUtcNow();
+        var rows = adapter.SelectSitemapCandidates([
+            new(DirectSourceFixtures.RicebowlWatsonsUrl, now.AddHours(-1)),
+            new(DirectSourceFixtures.RicebowlWatsonsUrl + "?utm_source=duplicate", now),
+            new(DirectSourceFixtures.RicebowlSalesManagerUrl, now.AddDays(-1))]);
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(now, rows[0].LastModified);
+        Assert.NotEqual(rows[0].ExternalJobId, rows[1].ExternalJobId);
+    }
+
+    [Theory]
+    [InlineData(404, DiscoveryRunStatus.PartialFailure, 4)]
+    [InlineData(200, DiscoveryRunStatus.PartialFailure, 4)]
+    [InlineData(403, DiscoveryRunStatus.Failed, 2)]
+    [InlineData(429, DiscoveryRunStatus.Failed, 2)]
+    public async Task ChildFailureHonorsBlocksAndRecordsPartialCoverage(int status, DiscoveryRunStatus expected, int requests)
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        await EnableAsync(db, "ricebowl");
+        var site = RicebowlSite().Add(Root + "1.xml", "<broken", status)
+            .Add(Root + "2.xml", Child(DirectSourceFixtures.RicebowlWatsonsUrl));
+        var result = await Service(db).RunAsync(DirectSourceFixtures.RicebowlMauKerja("ricebowl", site));
+        Assert.Equal(expected, result.Status);
+        Assert.Equal(requests, site.Requests.Count);
+        Assert.Equal(requests, result.Requests);
+        var run = await db.DiscoveryRuns.SingleAsync();
+        Assert.Equal(expected, run.Status);
+        if (expected == DiscoveryRunStatus.PartialFailure)
+        {
+            Assert.Contains("rb_job1.xml", run.ErrorSummary);
+            Assert.Equal(1, await db.Jobs.CountAsync());
+        }
+        else Assert.Empty(await db.Jobs.ToListAsync());
+    }
+
+    [Fact]
+    public async Task NoUsableChildrenFailsAndBudgetStopsBeforeNextChild()
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        await EnableAsync(db, "ricebowl");
+        var site = RicebowlSite().Add(Root + "1.xml", "", 404).Add(Root + "2.xml", "", 404);
+        var failed = await Service(db).RunAsync(DirectSourceFixtures.RicebowlMauKerja("ricebowl", site));
+        Assert.Equal(DiscoveryRunStatus.Failed, failed.Status);
+        Assert.Contains("rb_job2.xml", failed.ErrorSummary);
+        var limited = await Service(db).RunAsync(DirectSourceFixtures.RicebowlMauKerja("ricebowl", RicebowlSite(), 2));
+        Assert.Equal(2, limited.Requests);
+        Assert.Equal(0, limited.DetailsFetched);
+    }
+
+    [Theory]
+    [InlineData("url")]
+    [InlineData("lastmod")]
+    [InlineData("stale")]
+    [InlineData("missing")]
+    [InlineData("terminal")]
+    public async Task RecentDetailStillRequiresIndependentRefresh(string reason)
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        await EnableAsync(db, "ricebowl");
+        await Service(db).RunAsync(DirectSourceFixtures.RicebowlMauKerja("ricebowl", RicebowlSite()));
+        var row = await db.JobSourceListings.SingleAsync(x => x.ExternalJobId == "80ZIiYzgRF");
+        if (reason == "stale") row.LastVerifiedAt = Clock.GetUtcNow().AddDays(-7);
+        if (reason == "missing") row.OriginalDescription = null;
+        if (reason == "terminal") row.SourceStatus = JobSourceStatus.Closed;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var url = row.OriginalUrl + (reason == "url" ? "-new" : "");
+        var candidate = new DirectSourceCandidate(url, row.ExternalJobId,
+            reason == "lastmod" ? Clock.GetUtcNow().AddHours(1) : null);
+        var repo = new JobDiscoveryRepository(db, clock: Clock);
+        var source = await db.JobSources.SingleAsync(x => x.Code == "ricebowl");
+        Assert.Empty(await repo.TouchRecentlySeenAsync(source, [candidate], Clock.GetUtcNow().AddDays(-3), default));
+        var stored = await db.JobSourceListings.SingleAsync(x => x.Id == row.Id);
+        Assert.Equal(row.LastVerifiedAt, stored.LastVerifiedAt);
+        Assert.Equal(row.OriginalUrl, stored.OriginalUrl);
+    }
+
+    [Fact]
+    public async Task StrongIdsDifferingOnlyByCaseNeverMergeByTitle()
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        var repo = new JobDiscoveryRepository(db);
+        var row = new RawJobListing { Title = "A", CompanyName = "B", Location = "KL",
+            ExternalJobId = "80ZIiYzgRF", Url = DirectSourceFixtures.RicebowlWatsonsUrl };
+        await repo.PersistAsync(await db.JobSources.SingleAsync(x => x.Code == "ricebowl"), [row], ["maukerja"], true, default);
+        await repo.PersistAsync(await db.JobSources.SingleAsync(x => x.Code == "maukerja"),
+            [row with { ExternalJobId = "80ziiyzgrf", Url = "https://www.maukerja.my/job/80ziiyzgrf-demo" }], ["ricebowl"], true, default);
+        Assert.Equal(2, await db.Jobs.CountAsync());
+    }
 
     [Fact]
     public async Task SitemapRunCreatesJobsAndRerunSkipsRecentlySeenDetailPages()
@@ -45,9 +176,9 @@ public sealed class DirectSourceRunTests
         Assert.Equal(2, first.Candidates);
         Assert.Equal(2, first.DetailsFetched);
         Assert.Equal(2, first.Created);
-        Assert.Equal(4, first.Requests); // index + one child sitemap + two detail pages; the 2026-10-06 entry is outside the lastmod window
+        Assert.Equal(5, first.Requests); // index + two child sitemaps + two detail pages; the 2026-10-06 entry is outside the lastmod window
         Assert.DoesNotContain(fetcher.Requests, url => url.Contains("OldOldOld1", StringComparison.Ordinal));
-        Assert.DoesNotContain(fetcher.Requests, url => url.EndsWith("rb_job2.xml", StringComparison.Ordinal));
+        Assert.Contains(fetcher.Requests, url => url.EndsWith("rb_job2.xml", StringComparison.Ordinal));
         Assert.Equal(100d, first.TemplateHealthPercent);
 
         var listings = await db.JobSourceListings.AsNoTracking().OrderBy(listing => listing.ExternalJobId).ToListAsync();
@@ -55,13 +186,17 @@ public sealed class DirectSourceRunTests
         Assert.All(listings, listing => Assert.NotNull(listing.DetailEnrichedAt));
         var watsons = await db.Jobs.AsNoTracking().SingleAsync(job => job.Id == listings[1].JobId);
         Assert.Contains("Watsons", watsons.Title, StringComparison.Ordinal);
+        Assert.Null(listings[1].OriginalSalaryText);
+        Assert.Equal(12m, watsons.SalaryMin);
+        Assert.Equal(24m, watsons.SalaryMax);
+        Assert.Equal(JobSalaryPeriod.Monthly, watsons.SalaryPeriod);
         Assert.Equal(JobEmploymentType.PartTime, watsons.EmploymentType);
         var run = await db.DiscoveryRuns.AsNoTracking().SingleAsync();
-        Assert.Equal(4, run.RequestCount);
+        Assert.Equal(5, run.RequestCount);
         Assert.Equal(0, run.IncrementalSkipCount);
 
         // Backdate LastSeenAt so the re-run can prove it only touches it.
-        var backdated = DateTimeOffset.UtcNow.AddDays(-1);
+        var backdated = Clock.GetUtcNow().AddDays(-1);
         foreach (var listing in await db.JobSourceListings.ToListAsync()) listing.LastSeenAt = backdated;
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
@@ -71,7 +206,7 @@ public sealed class DirectSourceRunTests
         Assert.Equal(DiscoveryRunStatus.Succeeded, second.Status);
         Assert.Equal(2, second.IncrementalSkipped);
         Assert.Equal(0, second.DetailsFetched);
-        Assert.Equal(2, second.Requests); // sitemaps only, no detail page re-fetched
+        Assert.Equal(3, second.Requests); // sitemaps only, no detail page re-fetched
         Assert.Equal(2, await db.Jobs.CountAsync());
         Assert.Equal(2, await db.JobSourceListings.CountAsync());
         Assert.All(await db.JobSourceListings.AsNoTracking().ToListAsync(), listing => Assert.True(listing.LastSeenAt > backdated));
@@ -88,7 +223,7 @@ public sealed class DirectSourceRunTests
         await EnableAsync(db, "ricebowl");
         var fetcher = RicebowlSite();
         await Service(db).RunAsync(DirectSourceFixtures.RicebowlMauKerja("ricebowl", fetcher));
-        foreach (var listing in await db.JobSourceListings.ToListAsync()) listing.DetailEnrichedAt = listing.LastSeenAt = DateTimeOffset.UtcNow.AddDays(-5);
+        foreach (var listing in await db.JobSourceListings.ToListAsync()) listing.DetailEnrichedAt = listing.LastSeenAt = Clock.GetUtcNow().AddDays(-5);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
@@ -119,10 +254,58 @@ public sealed class DirectSourceRunTests
 
         Assert.Equal(DiscoveryRunStatus.Failed, result.Status);
         Assert.Contains("blocked", result.ErrorSummary, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(3, fetcher.Requests.Count); // index, child sitemap, the blocked page; nothing after it
+        Assert.Equal(4, fetcher.Requests.Count); // index, child sitemaps, the blocked page; nothing after it
         Assert.DoesNotContain(DirectSourceFixtures.RicebowlSalesManagerUrl, fetcher.Requests);
         Assert.Equal(0, await db.Jobs.CountAsync());
         Assert.Equal(DiscoveryRunStatus.Failed, (await db.DiscoveryRuns.AsNoTracking().SingleAsync()).Status);
+    }
+
+    [Theory]
+    [InlineData(true, DiscoveryRunStatus.Failed)]
+    [InlineData(false, DiscoveryRunStatus.Failed)]
+    [InlineData(false, DiscoveryRunStatus.PartialFailure)]
+    public async Task BlockedAndDisabledScansPreserveUntestedEvidence(bool first, DiscoveryRunStatus expected)
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var keeperScope = keeper;
+        await using var dbScope = db;
+        await EnableAsync(db, "ricebowl");
+        await Service(db).RunAsync(DirectSourceFixtures.RicebowlMauKerja("ricebowl", RicebowlSite()));
+        var rows = await db.JobSourceListings.ToListAsync();
+        Assert.All(rows, x =>
+        {
+            Assert.NotNull(x.LastVerifiedAt);
+            Assert.NotNull(x.SourceExpiresAt);
+            x.DetailEnrichedAt = null;
+        });
+        var before = rows.Single(x => x.ExternalJobId == (first ? "80ZIiYzgRF" : "1LI7k1NPnp"));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var site = RicebowlSite();
+        if (expected == DiscoveryRunStatus.PartialFailure)
+        {
+            // Force just the second write to roll back on this disposable connection.
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TRIGGER reject_second BEFORE UPDATE ON JobSourceListings
+                WHEN OLD.ExternalJobId = '1LI7k1NPnp'
+                BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END
+                """);
+        }
+        else
+        {
+            site.Add(first ? DirectSourceFixtures.RicebowlWatsonsUrl :
+                DirectSourceFixtures.RicebowlSalesManagerUrl, "", 403);
+        }
+        var adapter = DirectSourceFixtures.RicebowlMauKerja("ricebowl", site);
+        Assert.Equal(expected, (await Service(db).RunAsync(adapter)).Status);
+        (await db.JobSources.SingleAsync(x => x.Code == "ricebowl")).IsEnabled = false;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        Assert.Equal(DiscoveryRunStatus.Skipped, (await Service(db).RunAsync(adapter)).Status);
+        var after = await db.JobSourceListings.SingleAsync(x => x.Id == before.Id);
+        Assert.Equal(before.LastVerifiedAt, after.LastVerifiedAt);
+        Assert.Equal(before.SourceExpiresAt, after.SourceExpiresAt);
+        Assert.Equal(before.SourceStatus, after.SourceStatus);
     }
 
     [Fact]
@@ -316,5 +499,8 @@ public sealed class DirectSourceRunTests
         Assert.Equal(2, await db.JobSourceListings.CountAsync());
         var after = await db.JobSourceListings.AsNoTracking().SingleAsync(listing => listing.Id == directListing.Id);
         Assert.Equal(directListing.JobId, after.JobId);
+        Assert.Equal(directListing.OriginalUrl, after.OriginalUrl);
+        Assert.Equal(directListing.LastVerifiedAt, after.LastVerifiedAt);
+        Assert.Equal(directListing.OriginalSalaryText, after.OriginalSalaryText);
     }
 }

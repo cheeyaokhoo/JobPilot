@@ -45,7 +45,7 @@ public sealed class GlobalDiscoveryTests
         Assert.Equal(2, await db.JobSourceListings.CountAsync());
         Assert.Equal(2, await db.DiscoveryRuns.CountAsync());
         var job = await db.Jobs.SingleAsync();
-        Assert.Equal(JobStatus.Active, job.Status);
+        Assert.Equal(JobStatus.Unknown, job.Status); // No verified detail evidence.
         Assert.Equal("v2", job.Description);
         var jobStreetId = (await db.JobSources.SingleAsync(source => source.Code == "jobstreet")).Id;
         Assert.NotNull((await db.JobSourceListings.SingleAsync(listing => listing.JobSourceId == jobStreetId)).LastUpdatedAt);
@@ -166,6 +166,124 @@ public sealed class GlobalDiscoveryTests
         Assert.Contains("indeed", seededCodes);
         Assert.Contains("other", seededCodes);
         Assert.Contains("google_jobs", seededCodes);
+    }
+
+    [Theory]
+    [InlineData("RM 3000-5000 monthly", "from RM 15 hourly", 15, null, "MYR", JobSalaryPeriod.Hourly)]
+    [InlineData("RM 15 hourly", "RM 3000-5000 monthly", 3000, 5000, "MYR", JobSalaryPeriod.Monthly)]
+    [InlineData("RM 3000-5000 monthly", "up to RM 4000 monthly", null, 4000, "MYR", JobSalaryPeriod.Monthly)]
+    [InlineData("RM 3000-5000 monthly", "from RM 4000 monthly", 4000, null, "MYR", JobSalaryPeriod.Monthly)]
+    [InlineData("RM 3000 monthly", "RM 4000+ monthly", 4000, null, "MYR", JobSalaryPeriod.Monthly)]
+    [InlineData("RM 3000 monthly", "USD 40000 annually", 40000, 40000, "USD", JobSalaryPeriod.Annual)]
+    [InlineData("RM 3000 monthly", null, 3000, 3000, "MYR", JobSalaryPeriod.Monthly)]
+    [InlineData(null, null, null, null, null, null)]
+    [InlineData("RM 3000 monthly", "RM 15", null, null, null, null)]
+    public async Task ReopenedListingReplacesEntireSalary(string? before, string? after, int? min, int? max,
+        string? currency, JobSalaryPeriod? period)
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        var source = await db.JobSources.SingleAsync(x => x.Code == "hiredly");
+        var repo = new JobDiscoveryRepository(db);
+        var raw = Listing("https://my.hiredly.com/jobs/demo", "A", "B", "KL", "C");
+        var at = DateTimeOffset.Parse("2026-12-14T00:00:00Z");
+        await repo.PersistAsync(source, [raw with { SalaryText = before,
+            Verification = new(JobSourceStatus.Closed, at, null) }], [], false, default);
+        var first = await db.JobSourceListings.AsNoTracking().SingleAsync();
+        await repo.PersistAsync(source, [raw with { SalaryText = after,
+            Verification = new(JobSourceStatus.Active, at.AddDays(1), null) }], [], false, default);
+        var job = await db.Jobs.AsNoTracking().SingleAsync();
+        Assert.Equal(first.JobId, job.Id);
+        var last = await db.JobSourceListings.AsNoTracking().SingleAsync();
+        Assert.Equal(first.Id, last.Id);
+        Assert.Equal(JobSourceStatus.Active, last.SourceStatus);
+        Assert.Equal(after ?? before, last.OriginalSalaryText);
+        Assert.Equal(((decimal?)min, (decimal?)max, currency, period),
+            (job.SalaryMin, job.SalaryMax, job.SalaryCurrency, job.SalaryPeriod));
+    }
+
+    [Theory]
+    [InlineData(false, "RM 15 hourly", true)]
+    [InlineData(true, "RM 15 hourly", true)]
+    [InlineData(false, "RM 6000-7000 monthly", true)]
+    [InlineData(true, "RM 4000-6000 monthly", false)]
+    [InlineData(false, "RM 4000-6000 monthly", false)]
+    public async Task GenericDiscoveryUsesStableSelectionAcrossSources(bool reverse, string other, bool conflict)
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        var options = new DbContextOptionsBuilder<JobPilotDbContext>().UseSqlite(keeper).Options;
+        var rows = new[] { ("hiredly", "RM 3000-5000 monthly"), ("ricebowl", other) };
+        foreach (var (code, salary) in reverse ? rows.Reverse() : rows)
+        {
+            await using var run = new JobPilotDbContext(options);
+            var repo = new JobDiscoveryRepository(run);
+            var source = await run.JobSources.SingleAsync(x => x.Code == code);
+            var raw = Listing("https://example.org/" + code, "A", "B", "KL", "C") with { SalaryText = salary };
+            await repo.RunSourceAsync(source, new TestAdapter(code, [raw]), default);
+        }
+        var job = await db.Jobs.AsNoTracking().SingleAsync();
+        Assert.Equal(2, await db.JobSourceListings.CountAsync());
+        var selected = ListingSalaryEvidence.Select(await db.JobSourceListings.AsNoTracking().ToListAsync(), DateTimeOffset.UnixEpoch);
+        Assert.Equal(conflict ? SalaryQuality.Conflicting : SalaryQuality.Reliable, selected.Evidence.Quality);
+        if (conflict) Assert.Contains(SalaryReason.CrossSourceConflict, selected.Evidence.Reasons);
+        else Assert.StartsWith("hiredly/", selected.Winner!.Key);
+        Assert.Equal(conflict ? null : 3000m, job.SalaryMin);
+        Assert.Equal(conflict ? null : 5000m, job.SalaryMax);
+        Assert.Equal(conflict ? null : "MYR", job.SalaryCurrency);
+        Assert.Equal(conflict ? null : JobSalaryPeriod.Monthly, job.SalaryPeriod);
+    }
+
+    [Fact]
+    public async Task StructuredAndTextEvidenceSurviveRestartAndRefreshWithoutMixing()
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        var options = new DbContextOptionsBuilder<JobPilotDbContext>().UseSqlite(keeper).Options;
+        var raw = Listing("https://my.hiredly.com/jobs/demo", "A", "B", "KL", "C") with { ExternalJobId = "demo" };
+        async Task Save(string? text, StructuredSalary? fields)
+        {
+            await using var run = new JobPilotDbContext(options);
+            var source = await run.JobSources.SingleAsync(x => x.Code == "hiredly");
+            await new JobDiscoveryRepository(run).PersistAsync(source,
+                [raw with { PublishedSalaryText = text, StructuredSalary = fields }], [], false, default);
+        }
+        var monthly = new StructuredSalary("15", null, "MYR", "MONTH");
+        await Save("RM 15 hourly", monthly);
+        var first = await db.JobSourceListings.AsNoTracking().SingleAsync();
+        var selected = ListingSalaryEvidence.Select([first], DateTimeOffset.UnixEpoch);
+        Assert.Contains(SalaryReason.StructuredTextConflict, selected.Evidence.Reasons);
+        Assert.Equal("RM 15 hourly", selected.Winner!.PublishedText);
+        Assert.Equal(monthly, selected.Winner.Structured);
+        Assert.Null((await db.Jobs.AsNoTracking().SingleAsync()).SalaryMin);
+        var longText = new string('x', 510);
+        await Save(longText, monthly with { Min = "invalid" });
+        var saved = ListingSalaryEvidence.Read((await db.JobSourceListings.AsNoTracking().SingleAsync()).SalaryEvidenceJson);
+        Assert.Equal(longText, saved.Detail!.PublishedText);
+        Assert.Equal("invalid", saved.Detail.Structured!.Min);
+        await Save(null, monthly with { Unit = "HOUR" });
+        await Save(null, null);
+        var last = await db.JobSourceListings.AsNoTracking().SingleAsync();
+        Assert.Equal(first.Id, last.Id);
+        Assert.Equal(first.JobId, last.JobId);
+        var result = ListingSalaryEvidence.Select([last], DateTimeOffset.UnixEpoch);
+        Assert.Equal(last.Id, result.ListingId);
+        Assert.Equal("direct", result.Winner!.Origin);
+        Assert.Null(result.Winner.PublishedText);
+        var job = await db.Jobs.AsNoTracking().SingleAsync();
+        Assert.Equal(15m, job.SalaryMin);
+        Assert.Null(job.SalaryMax);
+        Assert.Equal(JobSalaryPeriod.Hourly, job.SalaryPeriod);
+    }
+
+    [Fact]
+    public void UnsupportedEvidenceCannotBeSilentlyReplaced()
+    {
+        Assert.Throws<System.Text.Json.JsonException>(() => ListingSalaryEvidence.Read("{\"Version\":2}"));
+        Assert.Throws<System.Text.Json.JsonException>(() => ListingSalaryEvidence.Read("broken"));
     }
 
     private static RawJobListing Listing(string url, string title, string company, string location, string description) => new()

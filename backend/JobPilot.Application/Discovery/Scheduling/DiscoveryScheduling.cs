@@ -3,12 +3,10 @@ using System.Globalization;
 namespace JobPilot.Application.Discovery.Scheduling;
 
 /// <summary>Result of the database-backed duplicate-run check for one source.</summary>
-public sealed record RunGuardDecision(bool MayRun, int StaleRunsMarkedFailed, string? Reason);
+public sealed record RunGuardDecision(bool MayRun, int StaleRunsIgnored, string? Reason);
 
 /// <summary>
-/// Prevents overlapping runs with database state only (no distributed lock): a source with a fresh
-/// Running <c>DiscoveryRun</c> is skipped, and a Running row older than the stale limit (left by a
-/// crashed process) is marked Failed so it no longer blocks the source.
+/// A fresh Running row blocks a run. An old row without ownership evidence is left untouched.
 /// </summary>
 public interface IDiscoveryRunGuard
 {
@@ -94,8 +92,7 @@ public static class DiscoveryScheduleCalculator
 }
 
 /// <summary>
-/// Runs every scheduled source in order. Each source is guarded (skip when already Running, expire
-/// stale Running rows) and isolated: a failure is recorded and the next source still runs.
+/// Runs every scheduled source in order. Each source is guarded (skip fresh Running rows) and isolated: a failure is recorded and the next source still runs.
 /// </summary>
 public sealed class ScheduledDiscoveryRunner(IDiscoveryRunGuard guard)
 {
@@ -115,8 +112,8 @@ public sealed class ScheduledDiscoveryRunner(IDiscoveryRunGuard guard)
                     continue;
                 }
                 var outcome = await source.RunAsync(cancellationToken);
-                outcomes.Add(decision.StaleRunsMarkedFailed > 0
-                    ? outcome with { Message = $"{decision.StaleRunsMarkedFailed} stale Running run(s) marked Failed. {outcome.Message}".Trim() }
+                outcomes.Add(decision.StaleRunsIgnored > 0
+                    ? outcome with { Message = $"Ignored {decision.StaleRunsIgnored} stale Running record(s) without changing ownership or status. {outcome.Message}".Trim() }
                     : outcome);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -154,6 +151,10 @@ public sealed class DiscoverySchedulerLoop(DiscoveryScheduleSettings settings, I
             var slot = DiscoveryScheduleCalculator.NextOccurrence(after, settings.TimeZone, settings.LocalTimes);
             lastSlot = slot;
             await clock.DelayAsync(slot - now, cancellationToken);
+            // Early timer wake-ups must not consume the slot or start discovery early.
+            while (clock.UtcNow < slot)
+                await clock.DelayAsync(slot - clock.UtcNow, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             var woke = clock.UtcNow;
             if (woke - slot > settings.MissedRunTolerance)
             {

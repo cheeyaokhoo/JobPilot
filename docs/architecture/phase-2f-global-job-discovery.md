@@ -29,7 +29,7 @@ SQLite stores these UTC `DateTimeOffset` values as integer UTC ticks, following 
 - It removes common Malaysian/English company legal suffixes from the company identity key, while preserving the display name.
 - It maps `KL` and `Kuala Lumpur` to `Kuala Lumpur, Malaysia`; other locations remain source-provided after whitespace cleanup.
 - It strips HTML markup and active script/style/noscript contents from descriptions, decodes entities, and collapses whitespace.
-- It parses recognized salary values, currency, and monthly/annual/hourly periods. Unknown or undisclosed salary fields remain null; it does not infer a currency or period.
+- [Phase 2G.1C salary rules](phase-2g-1c-salary.md) supersede field-by-field salary merging. All discovery paths replace the four salary fields together. Versioned listing evidence preserves independent detail and search observations across runs.
 - It maps known employment and work-arrangement values; unknown values remain null.
 - It canonicalizes only absolute HTTP(S) URLs without user-info, drops common tracking query parameters, and sorts the remaining query keys. The original URL is retained separately.
 

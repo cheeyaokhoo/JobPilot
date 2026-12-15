@@ -15,7 +15,7 @@ namespace JobPilot.Migrations.Sqlite.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("JobPilot.Domain.Jobs.DiscoveryRun", b =>
                 {
@@ -293,6 +293,9 @@ namespace JobPilot.Migrations.Sqlite.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ApplicationUrlsJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("CanonicalUrl")
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
@@ -339,6 +342,9 @@ namespace JobPilot.Migrations.Sqlite.Migrations
                     b.Property<long?>("LastUpdatedAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("LastVerifiedAt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("OriginalCompanyName")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -365,6 +371,12 @@ namespace JobPilot.Migrations.Sqlite.Migrations
                         .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("SalaryEvidenceJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("SourceExpiresAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("SourcePostedText")
                         .HasMaxLength(100)

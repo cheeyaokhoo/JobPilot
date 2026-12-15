@@ -23,7 +23,7 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
 
     public async Task<GoogleJobsChannelResult> RecordSkippedChannelRunAsync(JobSource channelSource, string reason, CancellationToken cancellationToken)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _clock.GetUtcNow();
         var run = new DiscoveryRun
         {
             Id = Guid.NewGuid(),
@@ -31,6 +31,7 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
             StartedAt = now,
             CompletedAt = now,
             Status = DiscoveryRunStatus.Skipped,
+            RequestCount = 0,
             ErrorSummary = Truncate(SecretRedaction.Redact(reason, null))
         };
         db.DiscoveryRuns.Add(run);
@@ -48,12 +49,11 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
         db.DiscoveryRuns.Add(run);
         await db.SaveChangesAsync(cancellationToken);
 
-        var sourcesByCode = (await db.JobSources.AsNoTracking().ToListAsync(cancellationToken))
-            .ToDictionary(source => source.Code, StringComparer.OrdinalIgnoreCase);
         var excludedLinks = 0;
-
         try
         {
+            var sourcesByCode = (await db.JobSources.AsNoTracking().ToListAsync(cancellationToken))
+                .ToDictionary(source => source.Code, StringComparer.OrdinalIgnoreCase);
             await foreach (var group in adapter.DiscoverAsync(settings, cancellationToken).WithCancellation(cancellationToken))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -72,6 +72,8 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
                     continue;
                 }
 
+                // The observation count survives a rollback of this result.
+                await db.SaveChangesAsync(cancellationToken);
                 try
                 {
                     var (outcome, duplicates, excluded) = await PersistGoogleJobAsync(sourcesByCode, group, settings.ExcludedApplicationDomains, cancellationToken);
@@ -102,6 +104,8 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
                 await db.SaveChangesAsync(cancellationToken);
             }
 
+            if (adapter.BudgetStopReason is { } stop)
+                run.ErrorSummary = AppendError(run.ErrorSummary, stop);
             run.Status = run.ErrorCount == 0 ? DiscoveryRunStatus.Succeeded
                 : run.JobsCreated + run.JobsUpdated > 0 ? DiscoveryRunStatus.PartialFailure
                 : DiscoveryRunStatus.Failed;
@@ -119,6 +123,9 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
             db.ChangeTracker.Clear();
             run = await ReloadRunAsync(run.Id, CancellationToken.None);
             run.Status = DiscoveryRunStatus.Cancelled;
+            run.RequestCount = adapter.SearchesUsed;
+            run.ExcludedLinkCount = excludedLinks;
+            run.ErrorSummary = AppendError(run.ErrorSummary, "Google Jobs discovery cancelled.");
             run.CompletedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(CancellationToken.None);
             throw;
@@ -148,7 +155,7 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
         IReadOnlyList<string> excludedDomains,
         CancellationToken cancellationToken)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _clock.GetUtcNow();
         var raw = new RawJobListing
         {
             Title = group.Title,
@@ -159,38 +166,49 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
             SalaryText = group.SalaryText,
             EmploymentType = group.EmploymentType,
             WorkArrangement = group.WorkArrangement,
-            SourceStatus = "Active",
+
             PublishedAt = group.PublishedAt
         };
         var normalized = JobListingNormalizer.Normalize(raw);
 
         var links = new List<ResolvedApplicationLink>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var routes = new Dictionary<string, List<ApplicationObservation>>(StringComparer.Ordinal);
         var excluded = 0;
-        foreach (var link in group.ApplicationLinks)
+        foreach (var link in group.ApplicationLinks.OrderBy(x => x.FromSourceLink)
+            .ThenByDescending(x => (x.ObservedUrl ?? x.Url).StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            .ThenBy(x => x.ObservedUrl ?? x.Url, StringComparer.Ordinal))
         {
             // Aggregator/repost sites (jobleads, jooble, linkedin, ...) are not sources of their own:
             // they never become a listing; only the count is reported on the DiscoveryRun.
-            if (JobSourceUrlMapper.IsExcludedDomain(link.Url, excludedDomains))
+            var observed = link.ObservedUrl ?? link.Url;
+            if (!ApplicationEvidence.IsNavigationUrl(observed)) continue;
+            if (JobSourceUrlMapper.IsExcludedDomain(observed, excludedDomains))
             {
                 excluded++;
                 continue;
             }
-            var uri = JobSourceUrlMapper.NormalizeApplicationUrl(link.Url);
+            var uri = JobSourceUrlMapper.NormalizeApplicationUrl(observed);
             if (uri is null) continue;
-            var sourceCode = sourcesByCode.ContainsKey(link.SourceCode) ? link.SourceCode : JobSourceUrlMapper.OtherSourceCode;
+            var sourceCode = JobSourceUrlMapper.ResolveSourceCode(observed);
+            if (!sourcesByCode.ContainsKey(sourceCode)) sourceCode = JobSourceUrlMapper.OtherSourceCode;
             if (!sourcesByCode.TryGetValue(sourceCode, out var source)) continue;
-            var externalId = link.ExternalJobId ?? JobSourceUrlMapper.ExtractExternalJobId(uri, sourceCode);
+            var externalId = (sourceCode == link.SourceCode ? link.ExternalJobId : null) ?? JobSourceUrlMapper.ExtractExternalJobId(uri, sourceCode);
             var canonical = JobListingNormalizer.CanonicalizeUrl(uri.AbsoluteUri);
             if (canonical is null) continue;
             var key = externalId is null ? sourceCode + "|" + canonical : sourceCode + "|" + externalId;
-            if (!seen.Add(key)) continue;
-            links.Add(new ResolvedApplicationLink(source, uri.AbsoluteUri, canonical, externalId));
+            if (!routes.TryGetValue(key, out var observations))
+            {
+                routes[key] = observations = [];
+                links.Add(new ResolvedApplicationLink(source, uri.AbsoluteUri, canonical, externalId, observed, observations));
+            }
+            observations.Add(new(observed, link.FromSourceLink ? ApplicationOrigin.GoogleSource : ApplicationOrigin.GoogleOption, now));
         }
 
         // A result whose only links were excluded creates no Job.
         if (links.Count == 0) return (ChannelPersistOutcome.Skipped, 0, excluded);
 
+        DetachJobData();
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         var job = await FindExistingJobAsync(group.GoogleJobId, links, cancellationToken);
         var created = job is null;
         if (job is null)
@@ -213,12 +231,12 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
         }
         else
         {
-            await db.Entry(job).ReloadAsync(cancellationToken);
             ApplyChannelUpdate(job, normalized, now);
             await db.SaveChangesAsync(cancellationToken);
         }
 
         var duplicates = 0;
+        var observedListings = new List<JobSourceListing>();
         var existingListings = await db.JobSourceListings
             .Where(listing => listing.JobId == job.Id)
             .ToListAsync(cancellationToken);
@@ -238,18 +256,17 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
                     JobId = job.Id,
                     JobSourceId = link.Source.Id,
                     ExternalJobId = link.ExternalId,
-                    OriginalUrl = link.Url,
+                    OriginalUrl = link.Observed,
                     CanonicalUrl = link.Canonical,
                     OriginalTitle = normalized.OriginalTitle,
                     OriginalCompanyName = normalized.OriginalCompanyName,
                     OriginalLocation = NullIfWhitespace(normalized.Location),
                     OriginalDescription = NullIfWhitespace(group.Description),
-                    OriginalSalaryText = NullIfWhitespace(group.SalaryText),
                     SourcePostedText = NullIfWhitespace(group.PostedText),
                     SourcePublishedAt = group.PublishedAt,
                     FirstSeenAt = now,
                     LastSeenAt = now,
-                    SourceStatus = JobSourceStatus.Active,
+
                     ContentHash = hash,
                     DiscoveryChannel = DiscoveryChannelName,
                     DiscoveryChannelJobId = NullIfWhitespace(group.GoogleJobId),
@@ -263,8 +280,12 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
             {
                 duplicates++;
                 var changed = !string.Equals(listing.ContentHash, hash, StringComparison.Ordinal);
-                listing.OriginalUrl = link.Url;
-                listing.CanonicalUrl = link.Canonical;
+                if (listing.LastVerifiedAt is null && listing.DetailEnrichedAt is null &&
+                    ApplicationLinks.CanReplace(listing.OriginalUrl, link.Observed))
+                {
+                    listing.OriginalUrl = link.Observed;
+                    listing.CanonicalUrl = link.Canonical;
+                }
                 listing.ExternalJobId = link.ExternalId ?? listing.ExternalJobId;
                 listing.OriginalTitle = normalized.OriginalTitle;
                 listing.OriginalCompanyName = normalized.OriginalCompanyName;
@@ -272,22 +293,26 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
                 if (!string.IsNullOrWhiteSpace(group.Description)
                     && (string.IsNullOrWhiteSpace(listing.OriginalDescription) || group.Description.Length > listing.OriginalDescription.Length))
                     listing.OriginalDescription = group.Description;
-                listing.OriginalSalaryText ??= NullIfWhitespace(group.SalaryText);
                 listing.SourcePostedText ??= NullIfWhitespace(group.PostedText);
                 listing.SourcePublishedAt ??= group.PublishedAt;
                 listing.LastSeenAt = now;
-                listing.SourceStatus = JobSourceStatus.Active;
+
                 listing.ContentHash = hash;
                 listing.DiscoveryChannel = DiscoveryChannelName;
                 listing.DiscoveryChannelJobId ??= NullIfWhitespace(group.GoogleJobId);
                 listing.UpdatedAt = now;
                 if (changed) listing.LastUpdatedAt = now;
             }
+            ApplicationEvidence.Merge(listing, link.Observations, _destinationLimit);
+            observedListings.Add(listing);
         }
 
+        await SalaryWriter.ApplyAsync(db, job, observedListings, group.SalaryText,
+            null, "google_jobs", now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await RecalculateJobStatusAsync(job, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return (created ? ChannelPersistOutcome.Created : ChannelPersistOutcome.Updated, duplicates, excluded);
     }
 
@@ -339,10 +364,6 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
 
         job.EmploymentType = listing.EmploymentType ?? job.EmploymentType;
         job.WorkArrangement = listing.WorkArrangement ?? job.WorkArrangement;
-        job.SalaryMin ??= listing.SalaryMin;
-        job.SalaryMax ??= listing.SalaryMax;
-        job.SalaryCurrency ??= listing.SalaryCurrency;
-        job.SalaryPeriod ??= listing.SalaryPeriod;
         job.ExperienceLevel ??= listing.ExperienceLevel;
         job.Category ??= listing.Category;
         job.LastSeenAt = now;
@@ -373,7 +394,8 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
 
     private static string? Truncate(string? value) => value is null || value.Length <= 1900 ? value : value[..1900];
 
-    private sealed record ResolvedApplicationLink(JobSource Source, string Url, string Canonical, string? ExternalId);
+    private sealed record ResolvedApplicationLink(JobSource Source, string Url, string Canonical, string? ExternalId,
+        string Observed, List<ApplicationObservation> Observations);
 
     private enum ChannelPersistOutcome { Created, Updated, Skipped }
 }

@@ -10,12 +10,13 @@ namespace JobPilot.Infrastructure.Discovery;
 /// SerpApi Google Jobs discovery adapter. SerpApi is only a discovery channel: the adapter returns
 /// postings with their application links and lets the repository attribute each link to its real
 /// JobSource. The API key travels in the query string, so no exception message or log line may
-/// contain the request URL; every message is passed through <see cref="SecretRedaction"/>.
+/// contain the request URL. Provider errors are mapped to fixed local diagnostics.
 /// </summary>
 public sealed class SerpApiGoogleJobsAdapter(
     IHttpClientFactory httpClientFactory,
-    IOptions<SerpApiOptions> options) : IGoogleJobsSourceAdapter
+    IOptions<SerpApiOptions> options, DiscoveryExecution? execution = null) : IGoogleJobsSourceAdapter
 {
+    private readonly DiscoveryExecution _execution = execution ?? new();
     /// <summary>JobSource code of the discovery channel, seeded as <c>google_jobs</c>.</summary>
     public const string Channel = "google_jobs";
 
@@ -25,12 +26,12 @@ public sealed class SerpApiGoogleJobsAdapter(
     private const string HttpClientName = "serpapi";
 
     private readonly SerpApiOptions _options = options.Value;
-    private volatile int _searchesUsed;
+    public string? BudgetStopReason { get; private set; }
 
     public string ChannelCode => Channel;
     public bool IsOperational => !string.IsNullOrWhiteSpace(_options.ApiKey);
     public string? UnavailableReason => IsOperational ? null : "SerpApi:ApiKey is not configured (User Secrets or environment variable).";
-    public int SearchesUsed => _searchesUsed;
+    public int SearchesUsed { get; private set; }
 
     public async Task<SerpApiQuota> GetQuotaAsync(CancellationToken cancellationToken)
     {
@@ -45,13 +46,16 @@ public sealed class SerpApiGoogleJobsAdapter(
             var json = await response.Content.ReadAsStringAsync(cancellationToken);
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || root.TryGetProperty("error", out _) ||
+                root.EnumerateObject().GroupBy(x => x.Name).Any(g => g.Count() > 1)) throw new JsonException();
             return new SerpApiQuota(
                 ReadString(root, "plan_name"),
                 ReadInt(root, "searches_per_month"),
                 ReadInt(root, "plan_searches_left"),
                 ReadInt(root, "total_searches_left"),
                 ReadInt(root, "this_month_usage"),
-                ReadInt(root, "last_hour_searches"));
+                ReadInt(root, "last_hour_searches"),
+                ReadInt(root, "account_rate_limit_per_hour"));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -63,7 +67,7 @@ public sealed class SerpApiGoogleJobsAdapter(
         }
         catch (JsonException)
         {
-            throw new InvalidOperationException("SerpApi account response could not be parsed.");
+            throw new InvalidDataException("Invalid SerpApi account quota response.");
         }
         catch (Exception exception)
         {
@@ -76,7 +80,17 @@ public sealed class SerpApiGoogleJobsAdapter(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         if (!IsOperational) throw new InvalidOperationException(UnavailableReason);
-        _searchesUsed = 0;
+        // A service-owned snapshot means the service already holds the channel lease.
+        using var lease = settings.AccountSnapshot is null
+            ? _execution.TryEnter(Channel, cancellationToken) ?? throw new SourceBlockedException(DiscoveryExecution.Busy)
+            : null;
+        SearchesUsed = 0;
+        BudgetStopReason = null;
+        cancellationToken.ThrowIfCancellationRequested();
+        // Smoke and standalone enumerations must pass the same preflight as persisted runs.
+        var quota = settings.AccountSnapshot ?? await GetQuotaAsync(cancellationToken);
+        var budget = SearchBudget.Evaluate(quota, settings);
+        if (budget.Limit == 0) throw new SourceBlockedException(budget.Reason);
         using var client = CreateClient();
 
         var keywords = settings.Keywords.Where(keyword => !string.IsNullOrWhiteSpace(keyword)).Select(keyword => keyword.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -87,10 +101,9 @@ public sealed class SerpApiGoogleJobsAdapter(
             var pages = Math.Max(1, settings.PagesPerKeyword);
             for (var page = 0; page < pages; page++)
             {
-                if (_searchesUsed >= settings.MaxSearchesPerRun) yield break;
-
-                var responseJson = await SearchAsync(client, settings, keyword, nextPageToken, cancellationToken);
-                _searchesUsed++;
+                if (SearchesUsed >= budget.Limit) yield break;
+                using var responseJson = await SearchAsync(client, settings, keyword, nextPageToken, budget, cancellationToken);
+                if (SearchesUsed == budget.Limit) BudgetStopReason = budget.Reason;
 
                 foreach (var job in ParseJobs(responseJson))
                     yield return job;
@@ -105,7 +118,7 @@ public sealed class SerpApiGoogleJobsAdapter(
         }
     }
 
-    private async Task<JsonDocument> SearchAsync(HttpClient client, GoogleJobsRunSettings settings, string keyword, string? nextPageToken, CancellationToken cancellationToken)
+    private async Task<JsonDocument> SearchAsync(HttpClient client, GoogleJobsRunSettings settings, string keyword, string? nextPageToken, SearchBudget budget, CancellationToken cancellationToken)
     {
         var query = new List<string>
         {
@@ -123,34 +136,51 @@ public sealed class SerpApiGoogleJobsAdapter(
         var attempts = 0;
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (SearchesUsed >= budget.Limit) throw new SourceBlockedException("Search retry budget exhausted.");
             attempts++;
-            HttpStatusCode? status = null;
-            string? body = null;
+            SearchesUsed++;
+            HttpStatusCode status;
+            string body;
             try
             {
-                using var response = await client.GetAsync(url, cancellationToken);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(client.Timeout);
+                using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
                 status = response.StatusCode;
-                body = await response.Content.ReadAsStringAsync(cancellationToken);
+                if (status == HttpStatusCode.TooManyRequests)
+                    throw new SourceBlockedException("SerpApi HTTP 429 rate limit reached.");
+                if (status == HttpStatusCode.PaymentRequired)
+                    throw new SourceBlockedException("SerpApi provider quota exhausted (HTTP 402).");
+                body = await response.Content.ReadAsStringAsync(timeout.Token);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
+            catch (OperationCanceledException)
+            {
+                throw new SourceBlockedException("SerpApi search timed out.");
+            }
             catch (HttpRequestException)
             {
-                if (attempts > Math.Max(0, _options.MaxTransientRetries))
+                if (SearchesUsed >= budget.Limit || attempts > Math.Max(0, _options.MaxTransientRetries))
                     throw new SourceBlockedException("SerpApi search request failed (network error); see report for terminal output.");
                 await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, attempts)), cancellationToken);
                 continue;
             }
+            catch (Exception error) when (error is not SourceBlockedException)
+            {
+                throw new SourceBlockedException("SerpApi search transport failed.");
+            }
 
-            if (status is HttpStatusCode.TooManyRequests)
-                throw new SourceBlockedException("SerpApi returned HTTP 429 (rate limit or monthly quota exhausted); the run stopped without retrying.");
+            if (HasQuotaError(body))
+                throw new SourceBlockedException("SerpApi provider quota exhausted.");
 
-            if (status is HttpStatusCode.Unauthorized or HttpStatusCode.PaymentRequired or HttpStatusCode.Forbidden)
+            if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 throw new SourceBlockedException($"SerpApi rejected the request with HTTP {(int)status}; check the API key and plan.");
 
-            if ((int)status >= 500 && attempts <= Math.Max(0, _options.MaxTransientRetries))
+            if ((int)status >= 500 && SearchesUsed < budget.Limit && attempts <= Math.Max(0, _options.MaxTransientRetries))
             {
                 await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, attempts)), cancellationToken);
                 continue;
@@ -162,21 +192,38 @@ public sealed class SerpApiGoogleJobsAdapter(
             JsonDocument document;
             try
             {
-                document = JsonDocument.Parse(body!);
+                document = JsonDocument.Parse(body);
             }
             catch (JsonException)
             {
                 throw new InvalidOperationException("SerpApi search response could not be parsed.");
             }
 
-            if (document.RootElement.TryGetProperty("error", out var error))
+            if (document.RootElement.ValueKind != JsonValueKind.Object || document.RootElement.TryGetProperty("error", out _))
             {
-                var message = SecretRedaction.Redact(ReadString(error, "message") ?? "SerpApi returned an error.", _options.ApiKey);
                 document.Dispose();
-                throw new SourceBlockedException("SerpApi error: " + message);
+                throw new SourceBlockedException("SerpApi returned a search error.");
             }
             return document;
         }
+    }
+
+    private static bool HasQuotaError(string? body)
+    {
+        if (body is null || !body.Contains("error", StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            if (json.RootElement.ValueKind != JsonValueKind.Object || !json.RootElement.TryGetProperty("error", out var error))
+                return false;
+            var message = error.ValueKind == JsonValueKind.String ? error.GetString() : ReadString(error, "message");
+            return message != null && (message.Contains("quota", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("run out of searches", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("no searches left", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("search limit", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("out of credits", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (JsonException) { return false; }
     }
 
     private HttpClient CreateClient()
@@ -207,7 +254,7 @@ public sealed class SerpApiGoogleJobsAdapter(
             var now = DateTimeOffset.UtcNow;
 
             var links = new List<GoogleJobApplicationLink>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             if (job.TryGetProperty("apply_options", out var applyOptions) && applyOptions.ValueKind == JsonValueKind.Array)
             {
                 foreach (var option in applyOptions.EnumerateArray())
@@ -217,7 +264,7 @@ public sealed class SerpApiGoogleJobsAdapter(
                 }
             }
             if (links.Count == 0)
-                AddLink(links, seen, ReadString(job, "source_link"), ReadString(job, "via"));
+                AddLink(links, seen, ReadString(job, "source_link"), ReadString(job, "via"), fromSourceLink: true);
 
             yield return new RawGoogleJob
             {
@@ -239,17 +286,18 @@ public sealed class SerpApiGoogleJobsAdapter(
         }
     }
 
-    private static void AddLink(List<GoogleJobApplicationLink> links, HashSet<string> seen, string? url, string? title)
+    private static void AddLink(List<GoogleJobApplicationLink> links, HashSet<string> seen, string? url, string? title, bool fromSourceLink = false)
     {
+        if (url is null || !ApplicationEvidence.IsNavigationUrl(url) || !seen.Add(url)) return;
         var normalized = JobSourceUrlMapper.NormalizeApplicationUrl(url);
         if (normalized is null) return;
         var sourceCode = JobSourceUrlMapper.ResolveSourceCode(normalized.AbsoluteUri);
         var externalId = JobSourceUrlMapper.ExtractExternalJobId(normalized, sourceCode);
-        var key = externalId is not null ? sourceCode + "|" + externalId : sourceCode + "|" + normalized.AbsoluteUri;
-        if (!seen.Add(key)) return;
         links.Add(new GoogleJobApplicationLink
         {
             Url = normalized.AbsoluteUri,
+            ObservedUrl = url,
+            FromSourceLink = fromSourceLink,
             Title = NullIfWhiteSpace(title),
             SourceCode = sourceCode,
             ExternalJobId = externalId
@@ -284,10 +332,12 @@ public sealed class SerpApiGoogleJobsAdapter(
             ? value.GetString()
             : null;
 
-    private static int? ReadInt(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) && value.TryGetInt32(out var number)
-            ? number
-            : null;
+    private static int? ReadInt(JsonElement element, string property)
+    {
+        if (!element.TryGetProperty(property, out var value)) return null;
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number)) throw new JsonException();
+        return number;
+    }
 
     private static string? NullIfWhiteSpace(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

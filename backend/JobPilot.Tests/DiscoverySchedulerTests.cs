@@ -29,6 +29,9 @@ public sealed class DiscoverySchedulerTests
     [Theory]
     [InlineData(12, 3, 0, 12, 4)]   // 11:00 MYT → 12:00 MYT today
     [InlineData(12, 3, 59, 12, 4)]
+    [InlineData(12, 9, 59, 12, 10)]
+    [InlineData(12, 10, 0, 13, 4)]
+    [InlineData(12, 16, 0, 13, 4)]
     [InlineData(12, 4, 0, 12, 10)]  // exactly 12:00 MYT → the next slot, never the same one
     [InlineData(12, 6, 30, 12, 10)] // 14:30 MYT → 18:00 MYT
     [InlineData(12, 10, 30, 13, 4)] // 18:30 MYT → 12:00 MYT tomorrow
@@ -58,6 +61,51 @@ public sealed class DiscoverySchedulerTests
         LocalTimes = NoonAndSix,
         MissedRunTolerance = TimeSpan.FromMinutes(10)
     };
+
+    [Fact]
+    public async Task EarlyWakeWaitsAgainAndRestartDoesNotReplayEvenInsideTolerance()
+    {
+        var clock = new FakeClock(Utc(12, 3, 59));
+        clock.ExtraSleep.Enqueue(TimeSpan.FromSeconds(-1));
+        var slots = new List<DateTimeOffset>();
+        async Task OneSlot()
+        {
+            using var stop = new CancellationTokenSource();
+            await new DiscoverySchedulerLoop(Settings(), clock).RunAsync((slot, _) =>
+            {
+                Assert.Equal(slot, clock.UtcNow);
+                slots.Add(slot);
+                stop.Cancel();
+                return Task.CompletedTask;
+            }, stop.Token);
+        }
+        await OneSlot();
+        Assert.Equal(TimeSpan.FromSeconds(1), clock.Waits[1]);
+        clock.UtcNow = Utc(12, 4, 1);
+        await OneSlot();
+        clock.UtcNow = Utc(13, 4, 11);
+        await OneSlot();
+        Assert.Equal([Utc(12, 4), Utc(12, 10), Utc(13, 10)], slots);
+    }
+
+    [Theory]
+    [InlineData(0, 4)]
+    [InlineData(1, 10)]
+    public async Task ToleranceIncludesExactLimitAndSlowRunSkipsPassedSlots(int extraTicks, int hour)
+    {
+        var clock = new FakeClock(Utc(12, 3));
+        clock.ExtraSleep.Enqueue(TimeSpan.FromMinutes(10) + TimeSpan.FromTicks(extraTicks));
+        var slots = new List<DateTimeOffset>();
+        using var stop = new CancellationTokenSource();
+        await new DiscoverySchedulerLoop(Settings(), clock).RunAsync((slot, _) =>
+        {
+            slots.Add(slot);
+            clock.UtcNow = Utc(12, 10, 1);
+            if (slots.Count == 2) stop.Cancel();
+            return Task.CompletedTask;
+        }, stop.Token);
+        Assert.Equal([Utc(12, hour), Utc(13, 4)], slots);
+    }
 
     [Fact]
     public async Task LoopRunsAtEachConfiguredSlotInOrder()
@@ -170,7 +218,7 @@ public sealed class DiscoverySchedulerTests
     }
 
     [Fact]
-    public async Task DatabaseGuardSkipsFreshRunningRowsAndExpiresStaleOnes()
+    public async Task DatabaseGuardSkipsFreshRunningRowsAndPreservesUnownedStaleOnes()
     {
         var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
         await using var keeperScope = keeper;
@@ -186,10 +234,11 @@ public sealed class DiscoverySchedulerTests
         var afterStale = await guard.CheckBeforeRunAsync("ricebowl", TimeSpan.FromHours(3), now, CancellationToken.None);
 
         Assert.True(afterStale.MayRun);
-        Assert.Equal(1, afterStale.StaleRunsMarkedFailed);
+        Assert.Equal(1, afterStale.StaleRunsIgnored);
         var expired = await db.DiscoveryRuns.AsNoTracking().SingleAsync(run => run.Id == stale.Id);
-        Assert.Equal(DiscoveryRunStatus.Failed, expired.Status);
-        Assert.Contains("still Running", expired.ErrorSummary, StringComparison.Ordinal);
+        Assert.Equal(DiscoveryRunStatus.Running, expired.Status);
+        Assert.Null(expired.CompletedAt);
+        Assert.False((await guard.CheckBeforeRunAsync("ricebowl", TimeSpan.FromHours(5), now, default)).MayRun);
 
         db.DiscoveryRuns.Add(new DiscoveryRun { Id = Guid.NewGuid(), JobSourceId = source.Id, StartedAt = now.AddMinutes(-10), Status = DiscoveryRunStatus.Running });
         await db.SaveChangesAsync();
@@ -197,16 +246,16 @@ public sealed class DiscoverySchedulerTests
 
         var fresh = await guard.CheckBeforeRunAsync("ricebowl", TimeSpan.FromHours(3), now, CancellationToken.None);
         Assert.False(fresh.MayRun);
-        Assert.Equal(0, fresh.StaleRunsMarkedFailed);
+        Assert.Equal(0, fresh.StaleRunsIgnored);
         var other = await guard.CheckBeforeRunAsync("maukerja", TimeSpan.FromHours(3), now, CancellationToken.None);
         Assert.True(other.MayRun);
     }
 
-    private sealed class RecordingDirectAdapter(string code) : IDirectJobSourceAdapter
+    private sealed class RecordingDirectAdapter(string code, bool operational = true) : IDirectJobSourceAdapter
     {
         public int Calls;
         public string SourceCode => code;
-        public bool IsOperational => true;
+        public bool IsOperational => operational;
         public string? UnavailableReason => null;
         public CrawlPoliteness Politeness { get; } = new();
         public IReadOnlyCollection<string> SharedIdentitySourceCodes => [];
@@ -241,6 +290,26 @@ public sealed class DiscoverySchedulerTests
         services.AddSingleton(Options.Create(options));
         services.AddSingleton<DiscoveryRunAllService>();
         return services.BuildServiceProvider();
+    }
+
+    [Fact]
+    public async Task DisabledEntryAndUnavailableAdapterMakeNoRequests()
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        var hiredly = new RecordingDirectAdapter("hiredly");
+        var ricebowl = new RecordingDirectAdapter("ricebowl", false);
+        foreach (var source in await db.JobSources.Where(x => x.Code == "hiredly" || x.Code == "ricebowl").ToListAsync())
+            source.IsEnabled = true;
+        await db.SaveChangesAsync();
+        await using var provider = RunAllServices(db, new DiscoverySchedulerOptions
+        {
+            Sources = [new() { Code = "hiredly", Enabled = false }, new() { Code = "ricebowl" }]
+        }, hiredly, ricebowl);
+        var outcomes = await provider.GetRequiredService<DiscoveryRunAllService>().RunAllAsync(null, null, default);
+        Assert.Equal(["Skipped", "Skipped"], outcomes.Select(x => x.Status));
+        Assert.Equal(0, hiredly.Calls + ricebowl.Calls);
     }
 
     [Fact]

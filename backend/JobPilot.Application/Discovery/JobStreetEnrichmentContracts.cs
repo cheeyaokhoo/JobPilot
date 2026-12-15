@@ -91,14 +91,18 @@ public sealed class JobStreetEnrichmentService(
     IJobDetailFetcher fetcher,
     IJobDetailContentExtractor extractor,
     IAsyncDelay delay,
-    JobStreetEnrichmentSettings settings)
+    JobStreetEnrichmentSettings settings, DiscoveryExecution? execution = null, Scheduling.IDiscoveryRunGuard? guard = null)
 {
     public const string SourceCode = "jobstreet";
-    private static readonly SemaphoreSlim RunGate = new(1, 1);
+    private readonly DiscoveryExecution _execution = execution ?? new();
 
     public async Task<EnrichmentRunResult> RunAsync(CancellationToken cancellationToken = default)
     {
-        await RunGate.WaitAsync(cancellationToken);
+        using var lease = _execution.TryEnter(SourceCode, cancellationToken);
+        if (lease is null || !await _execution.CanStartAsync(SourceCode, guard, cancellationToken))
+            return new(SourceCode, 0, 0, 0, 0, false, 0, DiscoveryRunStatus.Skipped, DiscoveryExecution.Busy);
+        Guid? activeRun = null;
+        int discovered = 0, succeeded = 0, failed = 0;
         try
         {
             if (!settings.Enabled)
@@ -111,14 +115,14 @@ public sealed class JobStreetEnrichmentService(
             var now = DateTimeOffset.UtcNow;
             var candidates = await store.GetCandidatesAsync(SourceCode, settings.MaxPerRun, settings.MinimumDescriptionLength, now.AddDays(-settings.RecheckDays), cancellationToken);
             var runId = await store.StartRunAsync(source.Id, cancellationToken);
+            activeRun = runId;
+            discovered = candidates.Count;
             if (candidates.Count == 0)
             {
                 await store.FinishRunAsync(runId, 0, 0, 0, null, DiscoveryRunStatus.Succeeded, cancellationToken);
                 return new(SourceCode, 0, 0, 0, 0, false, 0, DiscoveryRunStatus.Succeeded, null);
             }
 
-            var succeeded = 0;
-            var failed = 0;
             var skipped = 0;
             var consecutiveFailures = 0;
             var stoppedOnConsecutiveFailures = false;
@@ -142,12 +146,7 @@ public sealed class JobStreetEnrichmentService(
                 {
                     fetched = await fetcher.FetchAsync(candidate.Url, cancellationToken);
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    await store.FinishRunAsync(runId, candidates.Count, succeeded, failed, "Run cancelled.", DiscoveryRunStatus.Cancelled, CancellationToken.None);
-                    throw;
-                }
-                catch (Exception exception)
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
                 {
                     fetched = new JobDetailFetchResult(JobDetailFetchStatus.Failed, Reason: exception.Message);
                 }
@@ -192,9 +191,13 @@ public sealed class JobStreetEnrichmentService(
             await store.FinishRunAsync(runId, candidates.Count, succeeded, failed, summary, status, CancellationToken.None);
             return new(SourceCode, candidates.Count, succeeded, failed, skipped, stoppedOnConsecutiveFailures, successRate, status, summary);
         }
-        finally
+        catch (Exception error) when (activeRun.HasValue)
         {
-            RunGate.Release();
+            var cancelled = error is OperationCanceledException && cancellationToken.IsCancellationRequested;
+            await store.FinishRunAsync(activeRun.Value, discovered, succeeded, cancelled ? failed : failed + 1,
+                cancelled ? "Run cancelled." : "Enrichment failed.", cancelled ? DiscoveryRunStatus.Cancelled : DiscoveryRunStatus.Failed,
+                CancellationToken.None);
+            throw;
         }
     }
 

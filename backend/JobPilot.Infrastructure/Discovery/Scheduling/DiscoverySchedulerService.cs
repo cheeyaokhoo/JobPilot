@@ -38,7 +38,7 @@ public sealed class ScheduledSourceOptions
 }
 
 /// <summary>Builds the ordered list of scheduled sources and runs them through the guarded runner.</summary>
-public sealed class DiscoveryRunAllService(IServiceProvider services, IOptions<DiscoverySchedulerOptions> options)
+public sealed class DiscoveryRunAllService(IServiceProvider services, IOptions<DiscoverySchedulerOptions> options, ISchedulerClock? clock = null)
 {
     public const string GoogleJobsCode = "google_jobs";
 
@@ -48,7 +48,7 @@ public sealed class DiscoveryRunAllService(IServiceProvider services, IOptions<D
         var settings = options.Value;
         var sources = new List<IScheduledDiscoverySource>();
         var outcomes = new List<ScheduledSourceOutcome>();
-        foreach (var configured in settings.Sources)
+        foreach (var configured in settings.Sources.DistinctBy(source => source.Code, StringComparer.OrdinalIgnoreCase))
         {
             if (onlyCodes is { Count: > 0 } && !onlyCodes.Contains(configured.Code, StringComparer.OrdinalIgnoreCase)) continue;
             if (!configured.Enabled)
@@ -60,7 +60,7 @@ public sealed class DiscoveryRunAllService(IServiceProvider services, IOptions<D
         }
 
         var runner = new ScheduledDiscoveryRunner(services.GetRequiredService<IDiscoveryRunGuard>());
-        outcomes.AddRange(await runner.RunAllAsync(sources, TimeSpan.FromMinutes(Math.Max(10, settings.StaleRunMinutes)), () => DateTimeOffset.UtcNow, cancellationToken));
+        outcomes.AddRange(await runner.RunAllAsync(sources, TimeSpan.FromMinutes(Math.Max(10, settings.StaleRunMinutes)), () => clock?.UtcNow ?? DateTimeOffset.UtcNow, cancellationToken));
         return outcomes;
     }
 
@@ -81,7 +81,9 @@ public sealed class DiscoveryRunAllService(IServiceProvider services, IOptions<D
         {
             if (!services.GetRequiredService<IOptions<GoogleJobsOptions>>().Value.Enabled)
                 return new(Code, "Skipped", "Discovery:GoogleJobs:Enabled is false.");
-            // The service enforces the per-run search limit and the 80% monthly quota stop itself.
+            var channel = await services.GetRequiredService<IGoogleJobsDiscoveryRepository>()
+                .GetChannelSourceAsync(Code, cancellationToken);
+            if (channel?.IsEnabled != true) return new(Code, "Skipped", "Google Jobs source is disabled or missing.");
             var result = await services.GetRequiredService<GoogleJobsDiscoveryService>().RunAsync(cancellationToken);
             return new(Code, result.Status.ToString(),
                 $"discovered={result.JobsDiscovered} created={result.JobsCreated} updated={result.JobsUpdated} duplicates={result.DuplicatesDetected} skipped={result.JobsSkipped} searches={result.SearchesUsed} {result.ErrorSummary}".Trim());
@@ -163,7 +165,7 @@ public sealed class DiscoverySchedulerService(
                     foreach (var outcome in outcomes)
                         logger.LogInformation("Discovery {Source}: {Status} {Message}", outcome.Code, outcome.Status, outcome.Message);
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
                     // One bad slot must not stop the scheduler; the next slot runs as usual.
                     logger.LogError("Discovery slot {Slot:o} failed: {Message}", slot, exception.Message);

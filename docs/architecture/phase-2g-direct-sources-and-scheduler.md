@@ -15,8 +15,8 @@ Probe evidence and per-source conclusions: `probe-output/{hiredly,ricebowl,mauke
 | Source | Status | Discovery | External id |
 |---|---|---|---|
 | Hiredly (`hiredly`) | Implemented | List pages `/jobs?page=1..N` (`__NEXT_DATA__`, newest first); sitemap `lastmod` is uninformative | Job UUID from the detail page |
-| Ricebowl (`ricebowl`) | Implemented | Job sitemap `rb_job.xml` → newest child, `lastmod` window (2 days) | 10-character id in `/job/{id}-{slug}` |
-| MauKerja (`maukerja`) | Implemented (same adapter class as Ricebowl) | `mk_job.xml` → newest child, `lastmod` window | Same 10-character id; shared with Ricebowl |
+| Ricebowl (`ricebowl`) | Implemented | Job sitemap `rb_job.xml` → up to two recent children, `lastmod` window (2 days) | 10-character id in `/job/{id}-{slug}` |
+| MauKerja (`maukerja`) | Implemented (same adapter class as Ricebowl) | `mk_job.xml` → up to two recent children, `lastmod` window | Same 10-character id; shared with Ricebowl |
 | MYFutureJobs (`myfuturejobs`) | **Not implemented** — Angular SPA, data only via browser-side calls to an undocumented credentialed backend | — | — |
 
 All JobSource rows stay seeded **disabled**. An operator enables a source with `--discovery-source --code <code> --enable`.
@@ -77,8 +77,8 @@ Direct listings go through the Phase 2F `PersistListingAsync` (serializable tran
 - `Discovery:Scheduler`: `Enabled` (default **false**), `TimeZone` `Asia/Kuala_Lumpur` (IANA, Windows id fallback), `Times` `["12:00","18:00"]`, `MissedRunToleranceMinutes` 10, `StaleRunMinutes` 180, `Sources` (ordered, each with `Enabled`; default order `google_jobs, hiredly, ricebowl, maukerja, myfuturejobs` with `myfuturejobs` disabled).
 - The loop computes the next local slot strictly after now and waits for it. If it wakes more than the tolerance after the slot (machine asleep, previous run overran), the slot is skipped and logged — **missed runs are never caught up**.
 - Sources run sequentially; each is isolated (an exception becomes a `Failed` outcome and the next source runs).
-- Overlap protection uses database state only (no distributed lock): a source with a fresh `Running` `DiscoveryRun` is skipped; a `Running` row older than `StaleRunMinutes` is marked `Failed` with a note. An in-process gate also prevents two runs of one source in one process.
-- A source runs only if the scheduler entry is enabled **and** `JobSource.IsEnabled` is true **and** an operational adapter exists. Google Jobs additionally needs `Discovery:GoogleJobs:Enabled`; its per-run search cap and 80 % monthly-quota stop are enforced inside `GoogleJobsDiscoveryService` and are not bypassed.
+- [Phase 2G.2B](phase-2g-2b-scheduler-reliability.md) rejects simultaneous same-source operations across scopes. A Running row at or below the age limit blocks execution. Older unowned rows remain unchanged and cease to block. An active local lease remains effective regardless of age.
+- A source runs only if the scheduler entry is enabled **and** `JobSource.IsEnabled` is true **and** an operational adapter exists. Google Jobs additionally needs `Discovery:GoogleJobs:Enabled`; the [shared quota policy](phase-2g-2a-serpapi-quota.md) caps attempts including retries and pagination. Manual Google runs and smoke bypass scheduler switches but still require sufficient quota. The database guard cannot reserve provider allowance across processes.
 
 ## Schema change
 
@@ -99,6 +99,20 @@ dotnet run -- --aggregator-report                               # counts existin
 
 - MYFutureJobs is not collected (browser-rendered SPA). Recommendation: official feed/API, or rely on SerpApi links.
 - Hiredly's sitemap `lastmod` is uninformative, so only the newest `ListPages` (default 3 × 30) list pages are considered per run.
-- Ricebowl/MauKerja read only the newest child sitemap (~10 MB) per run.
+- Ricebowl/MauKerja each read up to two matching children under the existing request budget. See the Phase 2G.1B rules below.
 - Part-time hourly pay published as `MONTH` by Ricebowl/MauKerja is stored as published.
 - Single-instance design: no distributed lock; stale-run detection is time-based.
+
+## Phase 2G.1B — bounded sitemap coverage
+
+Ricebowl and MauKerja each use MaxChildSitemaps = 2 in API configuration. A lower limit of one remains supported. Accept HTTPS on the configured host and default port, with no credentials, query or fragment on child URLs. Match the configured pattern and numbered root path (rb_jobN.xml or mk_jobN.xml). Ignore duplicate paths. If all eligible children have non-future dates, take newest first with numeric tie breaking. Missing or future dates fall back to ascending numeric suffix, as in the recorded indexes. The sister HTTP client stops on redirects so they cannot change hosts or bypass request accounting.
+
+Combine eligible detail entries under the existing 12-hour informativeness check and two-day UTC date window. Keep the latest metadata per ordinal canonical URL before applying the shared 2,000 candidate maximum. Each request and retry uses the same per-source session, including the index and children. With a 150-request budget and no retries, two child reads leave 147 possible detail requests. A recoverable child failure records the path in DiscoveryRun.ErrorSummary. One usable child gives partial coverage. No usable children gives failure. Blocks stop the source and exhausted budgets stop requests. Absence never closes a listing.
+
+### Independent source details
+
+The 10-character alphanumeric ID is case-sensitive. Preserve legacy slug matching and link verified sister IDs before considering normalized attributes. A conflicting sister ID prevents fallback by title, company and location. Reject detail identity mismatches. A recent local detail can skip a request only with matching canonical URL and ID, no newer lastmod than the local fetch, local description and effective Active status. Lastmod is a refresh hint. There is no persisted history of sitemap timestamps.
+
+Cross-site detail reuse remains deferred under the safety gate. DiscoveryRunAllService coordinates sources but each adapter supplies its own complete RawJobListing. The Watsons fixtures share an ID and company, while title, description, category and application path are localized. The sitemap provides URL and optional lastmod. Persistence requires OriginalTitle and OriginalCompanyName, and the direct write path marks detail retrieval. A new sibling cannot be written from an observation alone without manufacturing fields. Existing fresh siblings already skip via their own evidence. Stale, missing or conflicting siblings require independent details. No cross-run cache, copied evidence or synthetic source listing is used.
+
+Offline DirectSourceRunTests cover selection, canonical overlap, the combined cap, isolated failures, host stops, budget exhaustion, incremental refresh, legacy IDs and case-sensitive conflicts. These checks do not establish live inventory coverage.

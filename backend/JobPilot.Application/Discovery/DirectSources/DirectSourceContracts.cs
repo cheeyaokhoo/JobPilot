@@ -27,6 +27,7 @@ public sealed class CrawlSession(string sourceCode, CrawlPoliteness politeness)
     public string SourceCode { get; } = sourceCode;
     public CrawlPoliteness Politeness { get; } = politeness;
     public int RequestsMade { get; private set; }
+    public List<string> SitemapFailures { get; } = [];
     public int RequestBudget => Politeness.MaxRequestsPerRun;
     public bool IsExhausted => RequestsMade >= RequestBudget;
 
@@ -45,6 +46,7 @@ public sealed class CrawlBudgetExhaustedException(string sourceCode, int budget)
 /// <summary>A job page found by sitemap or list discovery, before its detail page is fetched.</summary>
 public sealed record DirectSourceCandidate(string Url, string? ExternalJobId, DateTimeOffset? LastModified)
 {
+    public string? CardApplicationUrl { get; init; }
     public string? CanonicalUrl => JobListingNormalizer.CanonicalizeUrl(Url);
 }
 

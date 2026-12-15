@@ -148,6 +148,8 @@ public sealed class JobPilotDbContext(DbContextOptions<JobPilotDbContext> option
             entity.Property(listing => listing.DiscoveryChannel).HasMaxLength(60);
             entity.Property(listing => listing.DiscoveryChannelJobId).HasMaxLength(200);
             entity.Property(listing => listing.SourcePostedText).HasMaxLength(100);
+            entity.Property(listing => listing.SalaryEvidenceJson).HasColumnType(Database.IsSqlite() ? "TEXT" : "text");
+            entity.Property(listing => listing.ApplicationUrlsJson).HasColumnType(Database.IsSqlite() ? "TEXT" : "text");
             entity.Property(listing => listing.OriginalSalaryText).HasMaxLength(500);
             entity.Property(listing => listing.DetailContentHash).HasMaxLength(64);
             entity.HasIndex(listing => new { listing.JobSourceId, listing.ExternalJobId }).IsUnique();
@@ -163,6 +165,8 @@ public sealed class JobPilotDbContext(DbContextOptions<JobPilotDbContext> option
                 entity.Property(listing => listing.LastUpdatedAt).HasConversion(new ValueConverter<DateTimeOffset?, long?>(value => value.HasValue ? value.Value.UtcTicks : null, value => value.HasValue ? new DateTimeOffset(value.Value, TimeSpan.Zero) : null)).HasColumnType("INTEGER");
                 entity.Property(listing => listing.CreatedAt).HasConversion(UtcTicksConverter).HasColumnType("INTEGER");
                 entity.Property(listing => listing.UpdatedAt).HasConversion(UtcTicksConverter).HasColumnType("INTEGER");
+                entity.Property(listing => listing.LastVerifiedAt).HasConversion(UtcTicksConverter).HasColumnType("INTEGER");
+                entity.Property(listing => listing.SourceExpiresAt).HasConversion(UtcTicksConverter).HasColumnType("INTEGER");
                 entity.Property(listing => listing.DetailEnrichedAt).HasConversion(new ValueConverter<DateTimeOffset?, long?>(value => value.HasValue ? value.Value.UtcTicks : null, value => value.HasValue ? new DateTimeOffset(value.Value, TimeSpan.Zero) : null)).HasColumnType("INTEGER");
             }
         });

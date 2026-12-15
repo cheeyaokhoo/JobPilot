@@ -242,6 +242,7 @@ public sealed class DeepSeekEnrichmentTests
             CompanyName = "Acme",
             NormalizedCompanyName = "acme",
             Description = "Existing longer description that must survive.",
+            SalaryMin = 15, SalaryMax = 20, SalaryCurrency = "USD", SalaryPeriod = JobSalaryPeriod.Hourly,
             Location = null,
             FirstDiscoveredAt = DateTimeOffset.UtcNow,
             LastSeenAt = DateTimeOffset.UtcNow,
@@ -282,6 +283,9 @@ public sealed class DeepSeekEnrichmentTests
         var refreshedJob = await db.Jobs.SingleAsync();
         Assert.Equal("Penang", refreshedJob.Location);
         Assert.Equal(5000m, refreshedJob.SalaryMin);
+        Assert.Equal(5000m, refreshedJob.SalaryMax);
+        Assert.Equal("MYR", refreshedJob.SalaryCurrency);
+        Assert.Equal(JobSalaryPeriod.Monthly, refreshedJob.SalaryPeriod);
         Assert.Equal(JobEmploymentType.FullTime, refreshedJob.EmploymentType);
         Assert.Equal(JobWorkArrangement.Remote, refreshedJob.WorkArrangement);
 
@@ -292,6 +296,10 @@ public sealed class DeepSeekEnrichmentTests
         refreshed = await db.JobSourceListings.SingleAsync();
         Assert.Equal(previousDescription, (await db.Jobs.SingleAsync()).Description);
         Assert.Equal("RM 5,000 a month", refreshed.OriginalSalaryText);
+        db.ChangeTracker.Clear();
+        var detail = ListingSalaryEvidence.Read((await db.JobSourceListings.SingleAsync()).SalaryEvidenceJson).Detail;
+        Assert.Equal("enrichment", detail!.Origin);
+        Assert.Equal("RM 5,000 a month", detail.PublishedText);
     }
 
     [Fact]

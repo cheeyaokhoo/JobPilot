@@ -79,6 +79,10 @@ public abstract class TemplateDirectSourceAdapter : IDirectJobSourceAdapter, Sch
             };
         }
 
+        if (this is RicebowlMauKerjaAdapter && candidate.ExternalJobId != document.Get("externalId"))
+            return new DirectDetailResult { RequiredFieldHits = hits, RequiredFieldTotal = total,
+                FailureReason = "Detail identifier differs from the observed sitemap identifier." };
+
         var listing = ExtractedJobMapper.ToRawListing(document, candidate, UtcNow());
         listing = listing is null ? null : PostProcess(listing, document, candidate);
         return new DirectDetailResult { Listing = listing, RequiredFieldHits = hits, RequiredFieldTotal = total };
@@ -116,19 +120,44 @@ public abstract class TemplateDirectSourceAdapter : IDirectJobSourceAdapter, Sch
         var root = await FetchRequiredAsync(Options.SitemapUrl!, session, cancellationToken);
         var document = SitemapParser.Parse(root);
         var entries = new List<SitemapEntry>();
-        if (document.IsIndex)
+        if (document.IsIndex && this is not RicebowlMauKerjaAdapter)
         {
-            var children = document.Entries
-                .Where(entry => _childSitemapPattern is null || _childSitemapPattern.IsMatch(entry.Location))
-                .Take(Math.Max(1, Options.MaxChildSitemaps))
-                .ToList();
+            foreach (var child in document.Entries.Where(x => SameOrigin(x.Location) &&
+                (_childSitemapPattern is null || _childSitemapPattern.IsMatch(x.Location)))
+                .Take(Math.Max(1, Options.MaxChildSitemaps)))
+            {
+                var parsed = SitemapParser.Parse(await FetchRequiredAsync(child.Location, session, cancellationToken));
+                if (!parsed.IsIndex) entries.AddRange(parsed.Entries);
+            }
+        }
+        else if (document.IsIndex)
+        {
+            var children = SelectChildren(document.Entries);
+            if (children.Count == 0) throw new InvalidDataException("No eligible job sitemap children.");
+            var usable = 0;
             foreach (var child in children)
             {
-                var childXml = await FetchRequiredAsync(child.Location, session, cancellationToken);
-                var childDocument = SitemapParser.Parse(childXml);
-                if (childDocument.IsIndex) continue;
-                entries.AddRange(childDocument.Entries);
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    var childXml = await FetchRequiredAsync(child.Location, session, cancellationToken);
+                    var childDocument = SitemapParser.Parse(childXml);
+                    if (childDocument.IsIndex || !childDocument.Entries.Any(IsDetail))
+                        throw new InvalidDataException("No matching job URLs.");
+                    entries.AddRange(childDocument.Entries);
+                    usable++;
+                }
+                catch (CrawlBudgetExhaustedException)
+                {
+                    session.SitemapFailures.Add($"Partial coverage: budget exhausted at {child.Location}");
+                    break;
+                }
+                catch (Exception ex) when (ex is System.Xml.XmlException or InvalidDataException or HttpRequestException)
+                {
+                    session.SitemapFailures.Add($"Partial coverage: {child.Location} ({ex.GetType().Name})");
+                }
             }
+            if (usable == 0) throw new InvalidDataException("No usable job sitemap children.");
         }
         else
         {
@@ -138,10 +167,43 @@ public abstract class TemplateDirectSourceAdapter : IDirectJobSourceAdapter, Sch
         return SelectSitemapCandidates(entries);
     }
 
+    private bool SameOrigin(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == "https" &&
+        uri.IsDefaultPort && uri.UserInfo.Length == 0 &&
+        uri.Host == new Uri(Options.SitemapUrl!).Host;
+
+    private bool IsDetail(SitemapEntry entry) =>
+        (_detailUrlPattern is null || _detailUrlPattern.IsMatch(entry.Location)) &&
+        (this is not RicebowlMauKerjaAdapter || SameOrigin(entry.Location));
+
+    private IReadOnlyList<SitemapEntry> SelectChildren(IReadOnlyList<SitemapEntry> entries)
+    {
+        var prefix = SourceCode == "ricebowl" ? "/rb_job" : "/mk_job";
+        var eligible = new Dictionary<string, (SitemapEntry Entry, int Number)>(StringComparer.Ordinal);
+        foreach (var item in entries)
+        {
+            if (!SameOrigin(item.Location)) continue;
+            var uri = new Uri(item.Location);
+            var path = uri.AbsolutePath;
+            if (uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
+                _childSitemapPattern?.IsMatch(path) != true || !path.StartsWith(prefix, StringComparison.Ordinal) ||
+                !path.EndsWith(".xml", StringComparison.Ordinal) ||
+                !int.TryParse(path[prefix.Length..^4], out var number) || number < 1) continue;
+            if (!eligible.TryGetValue(path, out var old) || old.Entry.LastModified is null ||
+                item.LastModified > old.Entry.LastModified)
+                eligible[path] = (item with { Location = uri.AbsoluteUri }, number);
+        }
+        var now = UtcNow();
+        var dated = eligible.Values.All(x => x.Entry.LastModified <= now);
+        return eligible.Values.OrderByDescending(x => dated ? x.Entry.LastModified : null)
+            .ThenBy(x => x.Number).ThenBy(x => x.Entry.Location, StringComparer.Ordinal)
+            .Take(Math.Clamp(Options.MaxChildSitemaps, 1, 2)).Select(x => x.Entry).ToArray();
+    }
+
     /// <summary>Applies the detail-URL filter, the lastmod window (when informative) and newest-first ordering.</summary>
     public IReadOnlyList<DirectSourceCandidate> SelectSitemapCandidates(IReadOnlyList<SitemapEntry> entries)
     {
-        var jobEntries = entries.Where(entry => _detailUrlPattern is null || _detailUrlPattern.IsMatch(entry.Location)).ToList();
+        var jobEntries = entries.Where(IsDetail).ToList();
         IEnumerable<SitemapEntry> selected = jobEntries;
         if (SitemapParser.HasInformativeLastModified(jobEntries, TimeSpan.FromHours(12)))
         {
@@ -151,9 +213,13 @@ public abstract class TemplateDirectSourceAdapter : IDirectJobSourceAdapter, Sch
                 .OrderByDescending(entry => entry.LastModified);
         }
 
-        return selected
-            .Take(Math.Max(1, Options.MaxCandidates))
-            .Select(entry => new DirectSourceCandidate(entry.Location, ExtractExternalId(entry.Location), entry.LastModified))
+        var candidates = selected.Select(entry => new DirectSourceCandidate(entry.Location, ExtractExternalId(entry.Location), entry.LastModified));
+        if (this is not RicebowlMauKerjaAdapter) return candidates.Take(Math.Max(1, Options.MaxCandidates)).ToList();
+        return candidates
+            .Where(candidate => candidate.CanonicalUrl is not null)
+            .GroupBy(candidate => candidate.CanonicalUrl, StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(x => x.LastModified).ThenBy(x => x.Url, StringComparer.Ordinal).First())
+            .Take(Math.Clamp(Options.MaxCandidates, 1, 2000))
             .ToList();
     }
 
@@ -186,7 +252,8 @@ public abstract class TemplateDirectSourceAdapter : IDirectJobSourceAdapter, Sch
         health = extractor.LastListingHealth;
         return cards
             .Where(card => !string.IsNullOrWhiteSpace(card.Url))
-            .Select(card => new DirectSourceCandidate(card.Url!, card.Get("externalId") ?? ExtractExternalId(card.Url!), null))
+            .Select(card => new DirectSourceCandidate(card.Url!, card.Get("externalId") ?? ExtractExternalId(card.Url!), null)
+                { CardApplicationUrl = card.Get("applicationUrl") })
             .ToList();
     }
 
@@ -201,7 +268,7 @@ public abstract class TemplateDirectSourceAdapter : IDirectJobSourceAdapter, Sch
     {
         var page = await _fetcher.GetAsync(new Uri(url), session, cancellationToken);
         if (page.Classification != FetchClassification.Ok)
-            throw new InvalidOperationException($"Discovery page {url} could not be read: {page.Reason}.");
+            throw new InvalidDataException($"Discovery page {url} could not be read: {page.Reason}.");
         return page.Body;
     }
 

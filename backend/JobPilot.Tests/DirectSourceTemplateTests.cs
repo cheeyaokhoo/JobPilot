@@ -41,6 +41,7 @@ public sealed class DirectSourceTemplateTests
         Assert.Equal("09782d64-7b94-4f6e-9f8e-11e01ee57403", listing.ExternalJobId);
         Assert.Equal("Kuala Lumpur, Selangor", listing.Location);
         Assert.Equal("MYR 2500 - 3500 per month", listing.SalaryText);
+        Assert.Equal("2500 - 3500", listing.OriginalSalary);
         Assert.Equal("FULL_TIME", listing.EmploymentType);
         Assert.Equal("Junior Executive", listing.ExperienceLevel);
         Assert.Equal("Active", listing.SourceStatus);
@@ -82,6 +83,8 @@ public sealed class DirectSourceTemplateTests
         Assert.Equal(english.CompanyName, malay.CompanyName);
         Assert.Equal("Muar, Johor", english.Location);
         Assert.Equal("MYR 12 - 24 per month", english.SalaryText);
+        Assert.Null(english.OriginalSalary);
+        Assert.Equal("MONTH", english.StructuredSalary!.Unit);
         Assert.Equal("PART_TIME", english.EmploymentType);
         Assert.Equal(JobEmploymentType.PartTime, JobListingNormalizer.Normalize(malay).EmploymentType);
         Assert.Equal(new DateTimeOffset(2026, 12, 7, 7, 11, 42, TimeSpan.Zero), english.PublishedAt);

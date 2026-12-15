@@ -50,14 +50,16 @@ public sealed class JobStreetEnrichmentStore(JobPilotDbContext db) : IJobStreetE
 
     public async Task ApplyAsync(EnrichmentCandidate candidate, JobDetailExtraction extraction, string contentHash, DateTimeOffset nowUtc, CancellationToken cancellationToken)
     {
+        db.ChangeTracker.Clear();
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         var listing = await db.JobSourceListings.SingleAsync(item => item.Id == candidate.ListingId, cancellationToken);
+        if (listing.DetailEnrichedAt > nowUtc) return;
         var job = await db.Jobs.SingleAsync(item => item.Id == listing.JobId, cancellationToken);
         var changed = !string.Equals(listing.DetailContentHash, contentHash, StringComparison.Ordinal);
 
         if (!string.IsNullOrWhiteSpace(extraction.Description)
             && (string.IsNullOrWhiteSpace(listing.OriginalDescription) || extraction.Description.Length > listing.OriginalDescription.Length))
             listing.OriginalDescription = extraction.Description;
-        listing.OriginalSalaryText = NullIfWhitespace(extraction.SalaryText) ?? listing.OriginalSalaryText;
         listing.SourcePostedText = NullIfWhitespace(extraction.PostedText) ?? listing.SourcePostedText;
         listing.SourcePublishedAt ??= extraction.PublishedAt;
         listing.DetailContentHash = contentHash;
@@ -88,27 +90,30 @@ public sealed class JobStreetEnrichmentStore(JobPilotDbContext db) : IJobStreetE
         job.NormalizedLocation ??= normalized.NormalizedLocation;
         job.EmploymentType ??= normalized.EmploymentType;
         job.WorkArrangement ??= normalized.WorkArrangement;
-        job.SalaryMin ??= normalized.SalaryMin;
-        job.SalaryMax ??= normalized.SalaryMax;
-        job.SalaryCurrency ??= normalized.SalaryCurrency;
-        job.SalaryPeriod ??= normalized.SalaryPeriod;
         job.ExperienceLevel ??= normalized.ExperienceLevel;
         job.Category ??= normalized.Category;
         job.UpdatedAt = nowUtc;
-
+        await SalaryWriter.ApplyAsync(db, job, [listing], extraction.SalaryText,
+            null, "enrichment", nowUtc, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task MarkAttemptAsync(Guid listingId, DateTimeOffset nowUtc, CancellationToken cancellationToken)
     {
+        db.ChangeTracker.Clear();
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         var listing = await db.JobSourceListings.SingleAsync(item => item.Id == listingId, cancellationToken);
+        if (listing.DetailEnrichedAt > nowUtc) return;
         listing.DetailEnrichedAt = nowUtc;
         listing.UpdatedAt = nowUtc;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task FinishRunAsync(Guid runId, int discovered, int updated, int errors, string? errorSummary, DiscoveryRunStatus status, CancellationToken cancellationToken)
     {
+        db.ChangeTracker.Clear();
         var run = await db.DiscoveryRuns.SingleAsync(item => item.Id == runId, cancellationToken);
         run.JobsDiscovered = discovered;
         run.JobsUpdated = updated;

@@ -9,6 +9,8 @@ namespace JobPilot.Application.Discovery;
 public sealed record GoogleJobApplicationLink
 {
     public required string Url { get; init; }
+    public string? ObservedUrl { get; init; }
+    public bool FromSourceLink { get; init; }
     public string? Title { get; init; }
     public required string SourceCode { get; init; }
     public string? ExternalJobId { get; init; }
@@ -43,17 +45,33 @@ public sealed record SerpApiQuota(
     int? PlanSearchesLeft,
     int? TotalSearchesLeft,
     int? ThisMonthUsage,
-    int? LastHourSearches)
+    int? LastHourSearches,
+    int? HourlyLimit = null);
+
+public sealed record SearchBudget(int Limit, string Reason)
 {
-    /// <summary>True when the automatic run must stop because the configured share of the monthly quota is used.</summary>
-    public bool IsBelowStopThreshold(int configuredMonthlyQuota, double stopThresholdPercent)
+    public static SearchBudget Evaluate(SerpApiQuota? account, GoogleJobsRunSettings settings)
     {
-        var quota = SearchesPerMonth is > 0 ? SearchesPerMonth.Value : configuredMonthlyQuota;
-        if (quota <= 0) return false;
-        var remaining = TotalSearchesLeft ?? PlanSearchesLeft;
-        if (remaining is null) return false;
-        var minimumRemaining = quota * (1 - (stopThresholdPercent / 100d));
-        return remaining.Value < minimumRemaining;
+        if (settings.QuotaStopThresholdPercent is <= 0 or > 100 || settings.MaxSearchesPerRun <= 0)
+            return new(0, "Invalid SerpApi quota configuration.");
+        if (account is null) return new(0, "SerpApi account quota unavailable.");
+        if (account.SearchesPerMonth is not int monthly || monthly <= 0 ||
+            account.PlanSearchesLeft is not int plan || plan < 0 || plan > monthly ||
+            account.ThisMonthUsage is not int used || used != monthly - plan ||
+            account.TotalSearchesLeft is not int total || total < 0 || total > monthly ||
+            account.LastHourSearches < 0 || account.HourlyLimit <= 0 ||
+            (account.HourlyLimit.HasValue && !account.LastHourSearches.HasValue))
+            return new(0, "Invalid SerpApi account quota response.");
+
+        var ceiling = (int)decimal.Floor(monthly * settings.QuotaStopThresholdPercent / 100m);
+        if (used >= ceiling)
+            return new(0, $"SerpApi monthly quota threshold reached ({plan} plan searches left).");
+        var available = Math.Min(ceiling - used, total);
+        if (account.HourlyLimit is int hourly)
+            available = Math.Min(available, Math.Max(0, hourly - account.LastHourSearches!.Value));
+        if (available == 0) return new(0, "SerpApi provider allowance exhausted.");
+        return new(Math.Min(available, settings.MaxSearchesPerRun),
+            available < settings.MaxSearchesPerRun ? "Effective quota budget reached." : "Configured search budget reached.");
     }
 }
 
@@ -66,8 +84,9 @@ public sealed record GoogleJobsRunSettings
     public string Hl { get; init; } = "en";
     public int MaxSearchesPerRun { get; init; } = 4;
     public int PagesPerKeyword { get; init; } = 1;
+    public SerpApiQuota? AccountSnapshot { get; internal init; }
     public int ConfiguredMonthlyQuota { get; init; } = 250;
-    public double QuotaStopThresholdPercent { get; init; } = 80;
+    public decimal QuotaStopThresholdPercent { get; init; } = 80;
 
     /// <summary>Aggregator/repost domains whose application links never become a JobSourceListing.</summary>
     public IReadOnlyList<string> ExcludedApplicationDomains { get; init; } = [];
@@ -100,8 +119,9 @@ public interface IGoogleJobsSourceAdapter
     bool IsOperational { get; }
     string? UnavailableReason { get; }
 
-    /// <summary>Number of billable searches issued in the most recent <see cref="DiscoverAsync"/> enumeration.</summary>
+    /// <summary>Number of potentially billable attempts reserved in the most recent <see cref="DiscoverAsync"/> enumeration.</summary>
     int SearchesUsed { get; }
+    string? BudgetStopReason => null;
 
     Task<SerpApiQuota> GetQuotaAsync(CancellationToken cancellationToken);
     IAsyncEnumerable<RawGoogleJob> DiscoverAsync(GoogleJobsRunSettings settings, CancellationToken cancellationToken);

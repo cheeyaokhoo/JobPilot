@@ -25,7 +25,7 @@ public sealed class GoogleJobsOptions
     public int MaxSearchesPerRun { get; set; } = 4;
     public int PagesPerKeyword { get; set; } = 1;
     public int MonthlyQuota { get; set; } = 250;
-    public double QuotaStopThresholdPercent { get; set; } = 80;
+    public decimal QuotaStopThresholdPercent { get; set; } = 80;
 
     /// <summary>
     /// Aggregator/repost domains whose application links are dropped (no JobSourceListing). Empty

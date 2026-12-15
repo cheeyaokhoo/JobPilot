@@ -58,23 +58,25 @@ mapped as follows:
   `detected_extensions.salary`, employment type = `detected_extensions.schedule_type`, remote =
   `detected_extensions.work_from_home == true`, posted raw text = `detected_extensions.posted_at`
   (converted with `RelativePostedAtParser`, raw kept), via/source_link/share_link/job_id kept.
-- Every `apply_options[].link` is normalized (tracking parameters removed, Indeed redirect links
+- Each retained option carries its observed navigation URL separately from the identity URL.
+  Distinct routes for the same identity merge into the listing's nullable ApplicationUrlsJson
+  across runs. GoogleOption and GoogleSource distinguish explicit options from source_link.
+  Missing options do not clear earlier evidence. Apply AddApplicationUrls after AddSalaryEvidence.
+  The default limit is ten retained routes per listing. Selection remains offline.
+  See [application link governance](phase-2g-1d-application-links.md) for eligibility and storage limits.
+  For identity, `apply_options[].link` is normalized (tracking parameters removed, Indeed redirect links
   rewritten to `/viewjob?jk=…`), attributed to a source by domain, and given an external id where
   the platform format is known (JobStreet `/job/{id}`, Indeed `jk`, best-effort for the others).
   Unrecognized domains become `other`. When no apply option exists, `source_link` is used as a
   fallback.
 - `JobDiscoveryRepository.RunChannelAsync` persists one `Job` per SerpApi result and one
-  `JobSourceListing` per distinct application link. If any link already maps to an existing listing,
+  `JobSourceListing` per distinct source identity. If any link already maps to an existing listing,
   or a listing with the same `DiscoveryChannelJobId` exists, the same `Job` is reused
   (deterministic grouping, no fuzzy cross-source matching needed for the group).
 - Job updates are non-destructive: identities (title/company/location) refresh, a description is
   only replaced by a longer one, and missing salary/employment/category values may be filled.
   Empty values never remove stored values.
-- Quota: the free plan is 250 searches/month. The Account API
-  (`/account.json`, not billed) is checked before each run; automatic runs are skipped once 80% of
-  the monthly quota is used. `MaxSearchesPerRun` defaults to 4 and is configurable; each keyword
-  uses one page by default. HTTP 429 or an exhausted quota stops the run without retrying, and the
-  reason is recorded in `DiscoveryRun.ErrorSummary`.
+- [Phase 2G.2A quota protection](phase-2g-2a-serpapi-quota.md) validates the provider account before any search. The default 80% ceiling is rounded down. The default four-attempt cap includes pagination, retries and failures. Missing or inconsistent quota stops searches. HTTP 429 ends the run immediately.
 
 ### Secret handling
 
@@ -84,9 +86,7 @@ from environment variables (`SerpApi__ApiKey`, `DeepSeek__ApiKey`). Keys are nev
 appsettings, code, tests, logs, `DiscoveryRun` rows, or probe output. The SerpApi key travels in the
 query string (required by the API), so no request URL is included in an exception or log message;
 `SecretRedaction` strips `api_key=` values (and the configured key/bearer values) from every message
-that can reach storage. The named `HttpClient` logging categories are lowered to `Warning` in
-`appsettings.json` so the default `System.Net.Http.HttpClient` request logging cannot print the
-SerpApi URL. Account API and SerpApi error messages only carry status codes/`error.message`.
+that can reach storage. The SerpApi client disables request logging and automatic redirects. Provider errors use fixed local diagnostics without raw response text.
 
 ## DeepSeek Fetch enrichment (JobStreet)
 
@@ -181,8 +181,7 @@ dotnet ef database update --project backend/JobPilot.Migrations.Sqlite --startup
 - PostgreSQL migration application/runtime is not verified here (SQL generation only).
 - Scheduling: when this phase shipped there was no scheduled worker. Since Phase 2G the Google
   Jobs channel can also run from the scheduler (off by default, and the `google_jobs` source must
-  be enabled); enrichment is still manual only. The 80% quota rule is enforced inside
-  `GoogleJobsDiscoveryService`.
+  be enabled); enrichment is still manual only. The service and standalone adapter use the same SearchBudget policy.
 - The sampled Google Jobs page contained no JobStreet apply links, so JobStreet attribution was
   validated by unit tests/fixtures rather than by a live SerpApi result. Indeed was present (4 links).
 - The saved Indeed page contains the user's email/CSRF/session data; raw saved pages are not

@@ -18,6 +18,7 @@
     "requiredFields": ["title", "companyName", "description"],
     "fields": {
       "externalId": [ { "strategy": "json", "path": "NEXT:$.props.pageProps.job.id" } ],
+      "applicationUrl": [ { "strategy": "json", "path": "NEXT:$.props.pageProps.job.externalJobUrl" } ],
       "slug": [ { "strategy": "json", "path": "NEXT:$.props.pageProps.job.slug" } ],
       "title": [
         { "strategy": "jsonld", "path": "title" },
@@ -40,6 +41,7 @@
         { "strategy": "json", "path": "NEXT:$.props.pageProps.job.requirements" },
         { "strategy": "jsonld", "path": "experienceRequirements" }
       ],
+      "salaryValue": [ { "strategy": "jsonld", "path": "baseSalary.value.value" } ],
       "salaryMin": [ { "strategy": "jsonld", "path": "baseSalary.value.minValue" } ],
       "salaryMax": [ { "strategy": "jsonld", "path": "baseSalary.value.maxValue" } ],
       "salaryCurrency": [ { "strategy": "jsonld", "path": "baseSalary.currency" } ],

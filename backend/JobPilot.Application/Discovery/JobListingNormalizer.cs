@@ -15,7 +15,7 @@ public static partial class JobListingNormalizer
         var company = originalCompany;
         var location = NormalizeLocation(listing.Location);
         var description = CleanDescription(listing.DescriptionHtml);
-        var salary = ParseSalary(listing.SalaryText);
+        var salary = ParseSalary(listing.OriginalSalary, listing.StructuredSalary);
 
         return new NormalizedJobListing
         {
@@ -95,32 +95,6 @@ public static partial class JobListingNormalizer
         var text = WebUtility.HtmlDecode(Regex.Replace(noActiveContent, @"<[^>]+>", " ", RegexOptions.CultureInvariant));
         return NullIfEmpty(CollapseWhitespace(text));
     }
-
-    private static (decimal? Minimum, decimal? Maximum, string? Currency, JobSalaryPeriod? Period) ParseSalary(string? input)
-    {
-        if (string.IsNullOrWhiteSpace(input) || Regex.IsMatch(input, "negotiable|undisclosed|not disclosed", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            return (null, null, null, null);
-        var numbers = new List<decimal>(2);
-        foreach (Match match in SalaryNumberPattern().Matches(input))
-        {
-            if (!decimal.TryParse(match.Groups["number"].Value.Replace(",", "", StringComparison.Ordinal), NumberStyles.Number, CultureInfo.InvariantCulture, out var value))
-                continue;
-            var suffix = match.Groups["suffix"].Value.Trim().ToLowerInvariant();
-            value *= suffix switch { "k" => 1_000m, "m" => 1_000_000m, _ => 1m };
-            numbers.Add(value);
-            if (numbers.Count == 2) break;
-        }
-        if (numbers.Count == 0) return (null, null, null, null);
-        JobSalaryPeriod? period = Regex.IsMatch(input, "hour|per hr", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ? JobSalaryPeriod.Hourly
-            : Regex.IsMatch(input, "annual|year", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ? JobSalaryPeriod.Annual
-            : Regex.IsMatch(input, "month|monthly", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ? JobSalaryPeriod.Monthly : null;
-        var currency = Regex.IsMatch(input, @"\bRM\b|\bMYR\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ? "MYR"
-            : Regex.IsMatch(input, @"\bUSD\b|\$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ? "USD" : null;
-        return (numbers[0], numbers.Count > 1 ? numbers[1] : numbers[0], currency, period);
-    }
-
-    [GeneratedRegex(@"(?<number>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?<suffix>\s*[kKmM])?", RegexOptions.CultureInvariant)]
-    private static partial Regex SalaryNumberPattern();
 
     // schema.org values (FULL_TIME, PART_TIME, INTERN, CONTRACTOR, TEMPORARY) use underscores.
     private static JobEmploymentType? ParseEmploymentType(string? value) => value?.Trim().Replace('_', ' ').ToLowerInvariant() switch

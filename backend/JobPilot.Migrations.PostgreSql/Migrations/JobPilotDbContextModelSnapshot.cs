@@ -17,7 +17,7 @@ namespace JobPilot.Migrations.PostgreSql.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -298,6 +298,9 @@ namespace JobPilot.Migrations.PostgreSql.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ApplicationUrlsJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("CanonicalUrl")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
@@ -344,6 +347,9 @@ namespace JobPilot.Migrations.PostgreSql.Migrations
                     b.Property<DateTimeOffset?>("LastUpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("LastVerifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("OriginalCompanyName")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -370,6 +376,12 @@ namespace JobPilot.Migrations.PostgreSql.Migrations
                         .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("SalaryEvidenceJson")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("SourceExpiresAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("SourcePostedText")
                         .HasMaxLength(100)

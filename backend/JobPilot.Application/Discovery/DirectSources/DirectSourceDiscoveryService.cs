@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using JobPilot.Application.Discovery.Scheduling;
 using JobPilot.Domain.Jobs;
 
 namespace JobPilot.Application.Discovery.DirectSources;
@@ -9,23 +9,16 @@ namespace JobPilot.Application.Discovery.DirectSources;
 /// the remaining detail pages within the request budget, check template health and persist through
 /// the shared Phase 2F pipeline (normalization, source identity, deduplication, status recalculation).
 /// </summary>
-public sealed class DirectSourceDiscoveryService(IDirectSourceDiscoveryRepository repository, DirectSourceRunSettings settings)
+public sealed class DirectSourceDiscoveryService(IDirectSourceDiscoveryRepository repository, DirectSourceRunSettings settings, TimeProvider? clock = null, DiscoveryExecution? execution = null)
 {
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> SourceGates = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DiscoveryExecution _execution = execution ?? new();
 
     public async Task<DirectSourceRunResult> RunAsync(IDirectJobSourceAdapter adapter, bool ignoreSourceEnabledFlag = false, CancellationToken cancellationToken = default)
     {
-        var gate = SourceGates.GetOrAdd(adapter.SourceCode, _ => new SemaphoreSlim(1, 1));
-        if (!await gate.WaitAsync(TimeSpan.Zero, cancellationToken))
-            return Empty(adapter.SourceCode, DiscoveryRunStatus.Skipped, "A run for this source is already in progress in this process.");
-        try
-        {
-            return await RunCoreAsync(adapter, ignoreSourceEnabledFlag, cancellationToken);
-        }
-        finally
-        {
-            gate.Release();
-        }
+        using var lease = _execution.TryEnter(adapter.SourceCode, cancellationToken);
+        if (lease is null || !await _execution.CanStartAsync(adapter.SourceCode, repository as IDiscoveryRunGuard, cancellationToken))
+            return Empty(adapter.SourceCode, DiscoveryRunStatus.Skipped, DiscoveryExecution.Busy);
+        return await RunCoreAsync(adapter, ignoreSourceEnabledFlag, cancellationToken);
     }
 
     private async Task<DirectSourceRunResult> RunCoreAsync(IDirectJobSourceAdapter adapter, bool ignoreSourceEnabledFlag, CancellationToken cancellationToken)
@@ -80,6 +73,11 @@ public sealed class DirectSourceDiscoveryService(IDirectSourceDiscoveryRepositor
             return;
         }
 
+        finally
+        {
+            foreach (var failure in session.SitemapFailures) tracker.AddError(failure);
+        }
+
         var candidates = discovered
             .Where(candidate => candidate.CanonicalUrl is not null)
             .DistinctBy(candidate => candidate.CanonicalUrl, StringComparer.Ordinal)
@@ -87,7 +85,7 @@ public sealed class DirectSourceDiscoveryService(IDirectSourceDiscoveryRepositor
         tracker.Candidates = candidates.Count;
 
         var touched = await repository.TouchRecentlySeenAsync(
-            source, candidates, DateTimeOffset.UtcNow.AddDays(-settings.RecentlySeenDays), cancellationToken);
+            source, candidates, (clock ?? TimeProvider.System).GetUtcNow().AddDays(-settings.RecentlySeenDays), cancellationToken);
         tracker.IncrementalSkipped = touched.Count;
 
         var listings = new List<RawJobListing>();
@@ -155,7 +153,7 @@ public sealed class DirectSourceDiscoveryService(IDirectSourceDiscoveryRepositor
 
         tracker.Status = blocked ? DiscoveryRunStatus.Failed
             : tracker.Errors == 0 ? DiscoveryRunStatus.Succeeded
-            : tracker.Created + tracker.Updated > 0 ? DiscoveryRunStatus.PartialFailure
+            : session.SitemapFailures.Count > 0 || tracker.Created + tracker.Updated > 0 ? DiscoveryRunStatus.PartialFailure
             : DiscoveryRunStatus.Failed;
         if (session.IsExhausted) tracker.AddError($"Request budget of {session.RequestBudget} reached; remaining candidates wait for the next run.", countAsError: false);
     }

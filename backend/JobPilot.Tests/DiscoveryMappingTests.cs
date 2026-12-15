@@ -92,4 +92,74 @@ public sealed class DiscoveryMappingTests
     {
         Assert.Equal(expected, JobListingNormalizer.CanonicalizeUrl(input));
     }
+
+    [Theory]
+    [InlineData(null, SalaryQuality.NotDisclosed, null)]
+    [InlineData("negotiable", SalaryQuality.Unknown, SalaryReason.AmbiguousSalary)]
+    [InlineData("RM 3M", SalaryQuality.Unknown, SalaryReason.AmbiguousSalary)]
+    [InlineData("RM 5000–3000 monthly", SalaryQuality.Suspicious, SalaryReason.InvalidRange)]
+    [InlineData("RM -15 per hour", SalaryQuality.Suspicious, SalaryReason.InvalidAmount)]
+    [InlineData("RM 1,2 per month", SalaryQuality.Suspicious, SalaryReason.InvalidAmount)]
+    [InlineData("RM 15 per hour or month", SalaryQuality.Conflicting, SalaryReason.ConflictingPeriod)]
+    [InlineData("RM 15–USD 20", SalaryQuality.Conflicting, SalaryReason.MixedCurrency)]
+    [InlineData("EUR 15 hourly", SalaryQuality.Suspicious, SalaryReason.UnsupportedCurrency)]
+    [InlineData("$15 hourly", SalaryQuality.Suspicious, SalaryReason.MissingCurrency)]
+    [InlineData("15 hourly", SalaryQuality.Suspicious, SalaryReason.MissingCurrency)]
+    [InlineData("RM 3000", SalaryQuality.Suspicious, SalaryReason.MissingPeriod)]
+    [InlineData("RM 3000 plus 500 allowance per month", SalaryQuality.Suspicious, SalaryReason.PossibleSupplement)]
+    [InlineData("RM 3000 monthly for 5 days", SalaryQuality.Suspicious, SalaryReason.MultipleNumbers)]
+    [InlineData("RM15/hour", SalaryQuality.Reliable, null)]
+    [InlineData("up to RM 5000 monthly", SalaryQuality.Reliable, null)]
+    [InlineData("from MYR 3000 monthly", SalaryQuality.Reliable, null)]
+    [InlineData("USD 50000 annually", SalaryQuality.Reliable, null)]
+    public void SalaryClassification(string? text, SalaryQuality quality, SalaryReason? reason)
+    {
+        var salary = JobListingNormalizer.ParseSalary(text);
+        Assert.Equal(quality, salary.Quality);
+        if (reason.HasValue) Assert.Contains(reason.Value, salary.Reasons);
+        if (quality is SalaryQuality.Unknown or SalaryQuality.NotDisclosed)
+        {
+            Assert.Null(salary.Minimum);
+            Assert.Null(salary.Maximum);
+        }
+    }
+
+    [Fact]
+    public void StructuredEvidenceAndComparability()
+    {
+        var fields = new StructuredSalary("15", null, "MYR", "MONTH");
+        var disputed = JobListingNormalizer.ParseSalary("RM 15 per hour", fields);
+        Assert.Equal(SalaryQuality.Conflicting, disputed.Quality);
+        Assert.Contains(SalaryReason.StructuredTextConflict, disputed.Reasons);
+        Assert.Equal(JobSalaryPeriod.Monthly, disputed.Period);
+        Assert.Null(disputed.Maximum);
+        var monthly = JobListingNormalizer.ParseSalary(null, fields);
+        Assert.Equal(SalaryQuality.Reliable, monthly.Quality);
+        Assert.False(monthly.ComparableTo(JobListingNormalizer.ParseSalary("RM 15 per hour")));
+        Assert.False(monthly.ComparableTo(JobListingNormalizer.ParseSalary("USD 15 monthly")));
+        var review = JobListingNormalizer.ParseSalary("MYR 12 - 24 per month", monthlyReviewBelow: 100);
+        Assert.Equal(SalaryQuality.Suspicious, review.Quality);
+        Assert.Equal(JobSalaryPeriod.Monthly, review.Period);
+        Assert.Contains(SalaryReason.SuspiciousMonthlyAmount, review.Reasons);
+        var old = JobListingNormalizer.ParseSalary("RM 15 hourly", legacy: true);
+        Assert.Equal(SalaryQuality.Suspicious, old.Quality);
+        Assert.Contains(SalaryReason.LegacyEvidenceIncomplete, old.Reasons);
+        Assert.Equal((5000m, 3000m), (JobListingNormalizer.ParseSalary("RM 5000-3000 monthly").Minimum,
+            JobListingNormalizer.ParseSalary("RM 5000-3000 monthly").Maximum));
+    }
+
+    [Fact]
+    public void PreferenceResolvesConflictButRetainsReason()
+    {
+        var a = new SalaryCandidate("a", Guid.NewGuid(), JobListingNormalizer.ParseSalary("RM 15 hourly"), true, true);
+        var b = new SalaryCandidate("b", Guid.NewGuid(), JobListingNormalizer.ParseSalary("RM 3000 monthly"), true, true);
+        Assert.Equal(SalaryQuality.Conflicting, SalarySelection.Select([a,b]).Evidence.Quality);
+        foreach (var weaker in new[] { b with { Current = false }, b with { Detail = false } })
+        {
+            var result = SalarySelection.Select([weaker, a]);
+            Assert.Equal(a.ListingId, result.ListingId);
+            Assert.Contains(SalaryReason.CrossSourceConflict, result.Evidence.Reasons);
+            Assert.Equal(SalaryQuality.Reliable, result.Evidence.Quality);
+        }
+    }
 }

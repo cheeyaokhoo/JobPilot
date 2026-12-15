@@ -1,3 +1,4 @@
+using JobPilot.Domain.Jobs;
 using System.Globalization;
 using JobPilot.Application.Discovery.Templates;
 
@@ -6,7 +7,7 @@ namespace JobPilot.Application.Discovery.DirectSources;
 /// <summary>
 /// Maps template-extracted detail fields to the raw listing consumed by the shared normalizer. Values
 /// are passed through in the source language (MauKerja titles/descriptions are often Malay); nothing
-/// is translated or inferred. Structured salary fields are rendered as text the normalizer parses.
+/// is translated or inferred. Structured fields remain separate from the legacy display representation.
 /// </summary>
 public static class ExtractedJobMapper
 {
@@ -16,9 +17,16 @@ public static class ExtractedJobMapper
         var company = document.Get("companyName");
         if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(company)) return null;
 
-        var validThrough = ParseDate(document.Get("validThrough"));
-        var expired = string.Equals(document.Get("expired"), "true", StringComparison.OrdinalIgnoreCase)
-            || (validThrough is not null && validThrough.Value < nowUtc);
+        var deadline = ParseDeadline(document.Get("validThrough"));
+        var flag = document.Get("expired");
+        var hasFlag = bool.TryParse(flag, out var expired);
+        var status = expired || deadline <= nowUtc ? JobSourceStatus.Expired : JobSourceStatus.Active;
+        var complete = !string.IsNullOrWhiteSpace(document.Get("description")) &&
+            !string.IsNullOrWhiteSpace(document.Get("externalId"));
+        var identityMatches = candidate.ExternalJobId is null || candidate.ExternalJobId == document.Get("externalId");
+        var positive = (hasFlag || flag is null) && (deadline.HasValue ||
+            (hasFlag && string.IsNullOrWhiteSpace(document.Get("validThrough"))));
+        var verified = complete && identityMatches && (status == JobSourceStatus.Expired || positive);
 
         return new RawJobListing
         {
@@ -26,16 +34,33 @@ public static class ExtractedJobMapper
             CompanyName = company,
             ExternalJobId = document.Get("externalId") ?? candidate.ExternalJobId,
             Url = candidate.Url,
+            CardApplicationUrl = identityMatches ? candidate.CardApplicationUrl : null,
+            DetailApplicationUrl = document.Get("applicationUrl"),
             Location = CombineLocation(document.Get("location"), document.Get("region")),
             DescriptionHtml = CombineDescription(document.Get("description"), document.Get("requirements")),
+            StructuredSalary = StructuredSalary.Create(document.Get("salaryMin"), document.Get("salaryMax"),
+                document.Get("salaryCurrency"), document.Get("salaryUnit"), document.Get("salaryValue")),
+            PublishedSalaryText = document.Get("salaryText"),
             SalaryText = BuildSalaryText(document) ?? document.Get("salaryText"),
             EmploymentType = document.Get("employmentType"),
             WorkArrangement = document.Get("workArrangement"),
             ExperienceLevel = document.Get("experienceLevel"),
             Category = document.Get("category"),
-            SourceStatus = expired ? "Expired" : "Active",
+            SourceStatus = verified ? status.ToString() : "Unknown",
+            Verification = verified ? new Verification(status, nowUtc, deadline) : null,
             PublishedAt = ParseDate(document.Get("postedAt"))
         };
+    }
+
+    // No current adapter documents date-only inclusivity. Never use the host timezone.
+    public static DateTimeOffset? ParseDeadline(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        string[] formats = ["yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz", "yyyy-MM-dd'T'HH:mmzzz"];
+        var value = text.Trim();
+        if (value.EndsWith('Z')) value = value[..^1] + "+00:00";
+        return DateTimeOffset.TryParseExact(value, formats, CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal, out var result) ? result : null;
     }
 
     public static string? BuildSalaryText(ExtractedDocument document)

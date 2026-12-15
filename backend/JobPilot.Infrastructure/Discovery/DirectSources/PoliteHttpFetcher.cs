@@ -26,6 +26,7 @@ public interface IPoliteHttpFetcher
 public sealed class PoliteHttpFetcher(IHttpClientFactory httpClientFactory, IAsyncDelay delay, Func<double>? random = null) : IPoliteHttpFetcher
 {
     public const string HttpClientName = "direct-crawl";
+    public const string SisterClientName = "direct-crawl-sister";
     private const int MaxBodyCharacters = 40_000_000;
 
     private readonly ConcurrentDictionary<string, HostState> _hosts = new(StringComparer.OrdinalIgnoreCase);
@@ -47,7 +48,7 @@ public sealed class PoliteHttpFetcher(IHttpClientFactory httpClientFactory, IAsy
                 if (wait > TimeSpan.Zero) await delay.DelayAsync(wait, cancellationToken);
                 session.ReserveRequest();
 
-                last = await SendOnceAsync(uri, politeness, cancellationToken);
+                last = await SendOnceAsync(uri, session, cancellationToken);
                 host.NextAllowedAt = DateTimeOffset.UtcNow + NextGap(politeness);
 
                 switch (last.Classification)
@@ -71,18 +72,22 @@ public sealed class PoliteHttpFetcher(IHttpClientFactory httpClientFactory, IAsy
         }
     }
 
-    private async Task<FetchedPage> SendOnceAsync(Uri uri, CrawlPoliteness politeness, CancellationToken cancellationToken)
+    private async Task<FetchedPage> SendOnceAsync(Uri uri, CrawlSession session, CancellationToken cancellationToken)
     {
+        var politeness = session.Politeness;
+        var sister = session.SourceCode is "ricebowl" or "maukerja";
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, politeness.TimeoutSeconds)));
         try
         {
-            var client = httpClientFactory.CreateClient(HttpClientName);
+            var client = httpClientFactory.CreateClient(sister ? SisterClientName : HttpClientName);
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.TryAddWithoutValidation("User-Agent", string.IsNullOrWhiteSpace(politeness.UserAgent) ? CrawlPoliteness.DefaultUserAgent : politeness.UserAgent);
             request.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
             request.Headers.TryAddWithoutValidation("Accept-Language", "en-MY,en;q=0.9,ms;q=0.8");
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if (sister && (int)response.StatusCode is >= 300 and < 400)
+                throw new SourceBlockedException("Unexpected redirect on sister source.");
             var body = await response.Content.ReadAsStringAsync(timeout.Token);
             if (body.Length > MaxBodyCharacters) body = body[..MaxBodyCharacters];
             var finalUri = response.RequestMessage?.RequestUri ?? uri;

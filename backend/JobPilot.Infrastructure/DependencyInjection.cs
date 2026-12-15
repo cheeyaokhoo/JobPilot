@@ -52,7 +52,18 @@ public static class DependencyInjection
             }
         });
 
+        services.AddOptions<LifecycleOptions>().Bind(configuration.GetSection("Discovery:Lifecycle"))
+            .Validate(value => value.IsValid(), "Lifecycle freshness days must be positive integers.")
+            .ValidateOnStart();
+        services.AddSingleton(provider => new JobLifecycle(provider.GetRequiredService<IOptions<LifecycleOptions>>().Value));
+        services.AddSingleton(provider => new ApplicationLinks(provider.GetRequiredService<JobLifecycle>(),
+            provider.GetRequiredService<IOptions<GoogleJobsOptions>>().Value.EffectiveExcludedApplicationDomains));
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<JobPilot.Application.Explorer.IJobExplorer, Explorer.JobExplorer>();
         services.AddScoped<JobDiscoveryRepository>();
+        services.AddSingleton(provider => new DiscoveryExecution(provider.GetRequiredService<ISchedulerClock>(),
+            TimeSpan.FromMinutes(Math.Max(10, provider.GetRequiredService<IOptions<DiscoverySchedulerOptions>>().Value.StaleRunMinutes))));
+        services.Configure<ApplicationEvidenceOptions>(configuration.GetSection("Discovery:ApplicationLinks"));
         services.AddScoped<IJobDiscoveryRepository>(provider => provider.GetRequiredService<JobDiscoveryRepository>());
         services.AddScoped<IGoogleJobsDiscoveryRepository>(provider => provider.GetRequiredService<JobDiscoveryRepository>());
         services.AddScoped<GlobalJobDiscoveryService>();
@@ -66,7 +77,9 @@ public static class DependencyInjection
         services.Configure<TemplateOptions>(configuration.GetSection("Discovery:Templates"));
 
         services.AddHttpClient("serpapi", client =>
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "JobPilot/0.1 (job discovery)"));
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "JobPilot/0.1 (job discovery)"))
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddHttpClient("deepseek", client =>
             client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "JobPilot/0.1 (detail enrichment)"));
 
@@ -101,7 +114,7 @@ public static class DependencyInjection
                 MinimumSuccessRatePercent = enrichment.MinimumSuccessRatePercent
             };
         });
-        services.AddSingleton<IGoogleJobsSourceAdapter, SerpApiGoogleJobsAdapter>();
+        services.AddScoped<IGoogleJobsSourceAdapter, SerpApiGoogleJobsAdapter>();
         services.AddScoped<GoogleJobsDiscoveryService>();
         services.AddSingleton<IJobDetailFetcher, DeepSeekFetchClient>();
         services.AddSingleton<IJobDetailContentExtractor, TemplateDrivenJobDetailExtractor>();
@@ -172,6 +185,13 @@ public static class DependencyInjection
                 MaxAutomaticRedirections = 5,
                 AutomaticDecompression = System.Net.DecompressionMethods.All
             });
+        services.AddHttpClient(PoliteHttpFetcher.SisterClientName, client => client.Timeout = TimeSpan.FromMinutes(3))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                UseCookies = false,
+                AllowAutoRedirect = false,
+                AutomaticDecompression = System.Net.DecompressionMethods.All
+            });
         services.AddSingleton<IPoliteHttpFetcher>(provider => new PoliteHttpFetcher(
             provider.GetRequiredService<IHttpClientFactory>(), provider.GetRequiredService<IAsyncDelay>()));
         services.AddSingleton<DiscoveryTemplateLibrary>();
@@ -190,7 +210,8 @@ public static class DependencyInjection
         services.AddScoped<IDiscoveryRunGuard>(provider => provider.GetRequiredService<JobDiscoveryRepository>());
         services.AddScoped(provider => new DirectSourceDiscoveryService(
             provider.GetRequiredService<IDirectSourceDiscoveryRepository>(),
-            provider.GetRequiredService<IOptions<DirectCrawlOptions>>().Value.ToRunSettings()));
+            provider.GetRequiredService<IOptions<DirectCrawlOptions>>().Value.ToRunSettings(), provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<DiscoveryExecution>()));
         services.AddScoped<DiscoveryRunAllService>();
         services.AddSingleton<ISchedulerClock, SystemSchedulerClock>();
         services.AddHostedService<DiscoverySchedulerService>();

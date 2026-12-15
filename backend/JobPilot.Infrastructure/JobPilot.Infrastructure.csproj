@@ -10,7 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\JobPilot.Application\JobPilot.Application.csproj" />
     <ProjectReference Include="..\JobPilot.Domain\JobPilot.Domain.csproj" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
       <PrivateAssets>all</PrivateAssets>

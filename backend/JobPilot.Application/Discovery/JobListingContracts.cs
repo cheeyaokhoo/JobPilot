@@ -4,17 +4,30 @@ namespace JobPilot.Application.Discovery;
 
 public sealed record RawJobListing
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? CardApplicationUrl { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? DetailApplicationUrl { get; init; }
     public required string Title { get; init; }
     public required string CompanyName { get; init; }
     public string? ExternalJobId { get; init; }
     public string? Url { get; init; }
     public string? Location { get; init; }
     public string? DescriptionHtml { get; init; }
+    // Keep the existing display field in the content-hash payload.
     public string? SalaryText { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public StructuredSalary? StructuredSalary { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PublishedSalaryText { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? OriginalSalary => StructuredSalary is null ? SalaryText : PublishedSalaryText;
     public string? EmploymentType { get; init; }
     public string? WorkArrangement { get; init; }
     public string? ExperienceLevel { get; init; }
     public string? Category { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] // Verification time is not a content change.
+    public Verification? Verification { get; init; }
     public string? SourceStatus { get; init; }
     public DateTimeOffset? PublishedAt { get; init; }
 }
