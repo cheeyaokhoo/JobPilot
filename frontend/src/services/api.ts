@@ -46,8 +46,14 @@ export class ApiError extends Error {
 
 let csrfToken: string | null = null
 let csrfTokenRequest: Promise<string> | null = null
+let sessionVersion = 0
 
 export function clearCsrfToken(): void {
+  sessionVersion++
+  resetToken()
+}
+
+function resetToken(): void {
   csrfToken = null
   csrfTokenRequest = null
 }
@@ -96,24 +102,30 @@ export interface ApiRequestOptions {
    * credentials, the initial identity check) rather than "session expired".
    */
   notifyUnauthorized?: boolean
+  /**
+   * Optional abort signal. Aborting only stops waiting for the response; it never
+   * cancels work the server has already accepted. There is no client timeout.
+   */
+  signal?: AbortSignal
 }
 
 export async function apiRequest<T = void>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const method = (options.method ?? 'GET').toUpperCase()
   const stateChanging = !SAFE_METHODS.has(method)
 
-  let response = await sendWithCsrf(path, method, options.body, stateChanging)
+  const session = sessionVersion
+  let response = await sendWithCsrf(path, method, options.body, stateChanging, session, options.signal)
 
   if (stateChanging && response.status === 400) {
     const problem = toProblem(await readJson(response.clone()))
-    if (problem?.title === ANTIFORGERY_FAILURE_TITLE) {
-      // The cached token may belong to a previous identity. Retry once.
-      clearCsrfToken()
-      response = await sendWithCsrf(path, method, options.body, stateChanging)
+    if (problem?.title === ANTIFORGERY_FAILURE_TITLE && session === sessionVersion) {
+      // Retry only within the session that initiated the mutation.
+      resetToken()
+      response = await sendWithCsrf(path, method, options.body, stateChanging, session, options.signal)
     }
   }
 
-  if (response.status === 401 && options.notifyUnauthorized !== false) {
+  if (response.status === 401 && options.notifyUnauthorized !== false && session === sessionVersion) {
     clearCsrfToken()
     unauthorizedHandler?.()
   }
@@ -126,14 +138,23 @@ export async function apiRequest<T = void>(path: string, options: ApiRequestOpti
   return (await readJson(response)) as T
 }
 
-async function sendWithCsrf(path: string, method: string, body: unknown, stateChanging: boolean): Promise<Response> {
+async function sendWithCsrf(
+  path: string,
+  method: string,
+  body: unknown,
+  stateChanging: boolean,
+  session: number,
+  signal?: AbortSignal,
+): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (stateChanging) headers[CSRF_HEADER] = await getCsrfToken()
+  if (session !== sessionVersion) throw new ApiError(401, null)
   return send(path, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
+    ...(signal ? { signal } : {}),
   })
 }
 

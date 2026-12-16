@@ -1,4 +1,8 @@
 using JobPilot.Infrastructure.Identity;
+using JobPilot.Application.Commute;
+using JobPilot.Infrastructure.Commute;
+using JobPilot.Application.Matching;
+using JobPilot.Infrastructure.Matching;
 using JobPilot.Infrastructure.Discovery;
 using JobPilot.Infrastructure.Discovery.DirectSources;
 using JobPilot.Infrastructure.Discovery.Scheduling;
@@ -60,6 +64,29 @@ public static class DependencyInjection
             provider.GetRequiredService<IOptions<GoogleJobsOptions>>().Value.EffectiveExcludedApplicationDomains));
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<JobPilot.Application.Explorer.IJobExplorer, Explorer.JobExplorer>();
+        services.AddScoped<PersonalJobs.PersonalJobStore>();
+        services.AddDataProtection();
+        services.Configure<MapsOptions>(configuration.GetSection("GoogleMaps"));
+        services.AddHttpClient("commute-google").RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddSingleton<IMaps, GoogleMaps>();
+        services.AddSingleton<IOfficeResearch, OfflineOnlyResearch>();
+        services.AddSingleton<CommuteBudget>();
+        services.AddScoped<Workplaces>();
+        services.AddScoped<Commutes>();
+        services.AddSingleton<CommuteWorker>();
+        services.AddHostedService(sp => sp.GetRequiredService<CommuteWorker>());
+        var matching = configuration.GetSection("Matching").Get<MatchingOptions>() ?? new();
+        if (!matching.Valid()) throw new InvalidOperationException("Invalid Matching configuration.");
+        services.AddSingleton(matching);
+        services.AddSingleton<MatchingBudget>();
+        services.AddScoped<MatchingStore>();
+        services.AddSingleton<SemanticClient>();
+        services.AddHttpClient("matching", c => c.Timeout = Timeout.InfiniteTimeSpan)
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddSingleton<MatchingWorker>();
+        services.AddHostedService(p => p.GetRequiredService<MatchingWorker>());
         services.AddScoped<JobDiscoveryRepository>();
         services.AddSingleton(provider => new DiscoveryExecution(provider.GetRequiredService<ISchedulerClock>(),
             TimeSpan.FromMinutes(Math.Max(10, provider.GetRequiredService<IOptions<DiscoverySchedulerOptions>>().Value.StaleRunMinutes))));

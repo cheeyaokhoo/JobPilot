@@ -234,6 +234,25 @@ describe('Search Profile page', () => {
     expect(mock.callsTo('PUT', PROFILE)).toHaveLength(0)
   })
 
+  it('synchronizes reload protection with the visible SearchProfile result', async () => {
+    routes({ [GET_PROFILE]: () => json(200, savedProfile()), [PUT_PROFILE]: () => json(200, savedProfile()) })
+    await openEditor()
+    fireEvent.change(textbox('Minimum'), { target: { value: '5000' } })
+    const unloadAllowed: boolean[] = []
+    const observer = new MutationObserver(() => {
+      if (!unloadAllowed.length && screen.queryByText('Your search profile was saved.'))
+        unloadAllowed.push(window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+    })
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await screen.findByText('Your search profile was saved.')
+      expect(unloadAllowed).toEqual([true])
+    } finally {
+      observer.disconnect()
+    }
+  })
+
   it('shows backend validation errors on the matching fields', async () => {
     routes({
       [GET_PROFILE]: () => json(200, savedProfile()),

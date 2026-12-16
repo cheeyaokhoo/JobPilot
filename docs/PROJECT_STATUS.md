@@ -4,23 +4,37 @@
 
 ## 1. 概述
 
-JobPilot 是一个小型、邀请制的多用户求职情报平台（最多 10 个 User 账户，由 Admin 发邀请码），用于收集马来西亚的职位、建立个人搜索条件，后续做个人匹配。技术栈：React + TypeScript + Vite + Tailwind（前端）；C# / .NET 10、ASP.NET Core、EF Core、Identity + cookie 认证（后端，模块化单体）；开发用 SQLite，生产计划用 PostgreSQL。
+JobPilot 是一个小型、邀请制的多用户求职情报平台（最多 10 个 User 账户，由 Admin 发邀请码），用于收集马来西亚的职位、建立个人搜索条件，按个人档案匹配职位。技术栈：React + TypeScript + Vite + Tailwind（前端）；C# / .NET 10、ASP.NET Core、EF Core、Identity + cookie 认证（后端，模块化单体）；开发用 SQLite，生产计划用 PostgreSQL。
 
 ## 2. 最后更新与构建结果
 
-**最后更新：2026-12-15**（本次基线为 `master` 的 `0ea1cd4`，Phase 2 最终验收前有 46 个已修改文件、32 个未跟踪文件，无暂存更改）
+**最后更新：2026-12-16**（Phase 6D SQLite 开发验收完成，基于 `master` 的 `4332f5d`，未提交，无暂存更改）
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
 | 构建 | `dotnet build JobPilot.slnx --no-restore` | 验收成功，0 警告，0 错误 |
-| 后端测试 | `dotnet test backend/JobPilot.Tests --no-build` | **447 通过**，0 失败，0 跳过（Phase 3B 新增 53 项） |
-| 前端测试 / 建置 | Phase 3B 未运行 | Phase 2 验收时 128 项通过，生产构建成功。Node 24.8.0 低于 jsdom 和 w3c-xmlserializer 要求的 24.15.0 |
+| 后端测试 | `dotnet test backend/JobPilot.Tests --no-build` | **602 通过**，0 失败，0 跳过（Phase 6B 共新增 61 项，含路线预览 14 项） |
+| 前端测试 / 构建 | `npm test`、`npm run build`（含 TypeScript） | **397 通过**（新增焦点回归测试），Vite 提示部分包超过 500 kB。npm audit 0 漏洞。未配置 lint。Node 24.8.0 低于部分测试依赖声明的版本。 |
 
 ## 3. 阶段状态
 
-**Phase 3B — Job Explorer 后端已完成（SQLite 单实例开发范围）。** 可进入 Phase 3C 前端。生产部署前必须验证 PostgreSQL 及长期运行。登录登出、邀请管理与注册、个人档案创建编辑、权限隔离通过自动测试。七个项目 NuGet 直接和传递依赖审计无已知漏洞，两个提供程序模型快照一致。
+**Phase 6 已通过 SQLite 开发验收。** 矩阵两项、KL Sentral 至 Menara Kuala Lumpur 真实估算与路线预览通过。地图仅创建一次，动画与重播、署名、清理及焦点恢复通过。复测共 9 次服务端请求及 1 次地图加载，税前估算上限 0.091 美元。开发库已备份并升级至第 12 个迁移 AddCommuteIntelligence，原 24 张业务表指纹一致，新增 5 张空表。999 项回归通过。付费服务默认关闭。见[综合验收报告](development/phase-6-acceptance.md)。
 
-- 开发库 `backend/JobPilot.API/App_Data/jobpilot.db` 已从 6 个迁移升级至 9 个。依次应用 `20261214072934_AddListingLifecycleEvidence`、`20261214105828_AddSalaryEvidence`、`20261214124353_AddApplicationUrls`。升级前备份在同目录 `backups/phase2-20261215-pre.db`，不含本次线上采集。升级前后原列逐行哈希一致。用户、邀请、档案各 0 条，职位 110、来源记录 179、运行 10 条。升级后新证据字段均为空。
+**Phase 6C 通勤前端已完成。** 新增通勤设置页 `/commute-settings`（起点、地址或地标、手动校验、08:00 默认出发时间、删除确认、未保存提示），推荐页的“计算通勤”（服务器前 20 个推荐，与匹配独立），以及推荐、Job Explorer、My Jobs 详情中共用的通勤信息。估算只来自发起计算的 POST，仅保存在页面内存，离开、刷新、登出、换账户或设置变更即清除，不写入浏览器存储或网址。路线预览已实现但停用，后端已新增[单职位路线预览接口](api/phase-6-commute-intelligence-contract.md#single-job-route-preview)，默认关闭，尚未接入真实前端；仅用合成数据测试，未加载实时 Google 地图。在临时 SQLite 副本上（Google Maps 关闭）用真实接口验证，开发库未变更。见[前端说明](api/phase-6c-commute-intelligence-frontend.md)。
+
+**Phase 6B 离线通过，实时验证部分完成。** 在临时 SQLite 环境累计完成 15 次 Google Maps 请求，费用估算上限为税前 0.098 美元。最终矩阵验证中，两处商场均有多个候选，未发送矩阵请求。校验原因码只随发起请求返回。KL Sentral 至 Menara Kuala Lumpur 实时交通驾车路线通过，图书馆地址未确认，未调用矩阵，未进行实时公司检索。默认配置保持关闭。仅发起计算的 POST 可返回时长和距离，刷新后无法找回。开发库仍在第 11 个迁移。此处为 Phase 6B 历史记录。见[实测报告](development/phase-6b-backend.md)。
+
+**Phase 5D 和 Phase 5 已通过 SQLite 开发验收。** 在独立临时库用一次 DeepSeek 请求验证 5 个模拟职位，全部通过校验，浏览器逐项核对。开发库已备份并升级至第 11 个迁移 AddPersonalMatching，原 22 张业务表内容一致。AI 和采集调度默认关闭。PostgreSQL 运行时未验证，不能生产部署。见[最终报告](development/phase-5-acceptance.md)。
+
+**Phase 5C 个人匹配前端已完成。** 新增 `/recommendations` 页面：匹配状态与进度、取消、冷却提示、分数、证据覆盖率、七项评分明细、筛选和分页，以及收藏、忽略、标记申请。在已迁移的临时 SQLite 副本上用真实接口验证 RuleOnly 流程和两个账户的数据隔离。Hybrid 仅用模拟数据测试，本阶段未调用 DeepSeek。见[前端说明](api/phase-5c-personal-matching-frontend.md)。
+
+**Phase 5B 个人匹配后端已通过离线验证和单职位实时混合匹配验证。** 第三次 DeepSeek 实测使用 semantic-3，HTTP 200，接受 1 项，拒绝 0 项，Hybrid 评分 84.93，证据覆盖率 55%。见[后端报告](development/phase-5b-backend.md)。
+
+**Phase 4 已通过 SQLite 集成验收。** 后端及前端合计 697 项测试通过。真实 API 和 Chrome 已验证两个普通用户与管理员的数据隔离、备注保护、面试时间和统计。可在已迁移的 SQLite 环境开发 Phase 5。生产部署仍需验证 PostgreSQL、生产规模查询及长期调度。见[验收报告](development/phase-4-acceptance.md)。
+
+- 经批准备份并升级开发库至 `20261215012321_AddPersonalJobs`（第 10 个迁移）。原有行逐项一致，新增四张空表。启动后仅初始化 Admin 和 User 角色，用户仍为 0，完整性和外键检查通过。备份为 `App_Data/backups/phase4-20261215-pre.db`。
+
+- Phase 2 验收时，开发库 `backend/JobPilot.API/App_Data/jobpilot.db` 从 6 个迁移升级至 9 个。依次应用 `20261214072934_AddListingLifecycleEvidence`、`20261214105828_AddSalaryEvidence`、`20261214124353_AddApplicationUrls`。升级前备份在同目录 `backups/phase2-20261215-pre.db`，不含本次线上采集。升级前后原列逐行哈希一致。用户、邀请、档案各 0 条，职位 110、来源记录 179、运行 10 条。升级后新证据字段均为空。
 - 受控线上采集顺序如下。调度器保持关闭，未改变来源开关。直接来源详情模板健康度均为 100%，四次均成功，错误数均为 0。请求数为程序计数，Google 单独计算搜索次数。
 
 | 来源及运行 ID | 请求 | 候选 / 结果 | 新增 / 更新职位 | 新增 / 触及已有来源记录 | 备注 |
@@ -55,7 +69,19 @@ Phase 2G.0 已完成。Phase 2G.1 已完成[设计审计](development/phase-2g-1
 | SerpApi / DeepSeek（无阶段编号） | Google Jobs 发现渠道、来源归属、额度保护；DeepSeek Fetch 补全（已停用）；离线模板引擎 | ✅ | [设计](architecture/serpapi-google-jobs-and-deepseek-enrichment.md)、[报告](development/serpapi-google-jobs-deepseek-report.md) |
 | Phase 2G | Hiredly、Ricebowl / MauKerja 直接爬虫；转贴网站过滤；12:00 / 18:00 调度器（默认关闭） | ✅（MYFutureJobs ❌；调度器长期运行 ⚠️） | [设计](architecture/phase-2g-direct-sources-and-scheduler.md)、[报告](development/phase-2g-direct-sources-report.md) |
 | Phase 3B | 登录后共享职位列表、详情、筛选选项 | ✅ | [前端交接](api/phase-3-job-explorer-contract.md) · [查询设计](architecture/phase-3-job-explorer.md) |
-| Phase 3C–10 | 职位浏览前端、个人管理、匹配、通勤、公司情报、每日摘要、部署 | ❌ | [产品提案 §8](product/jobpilot-product-technical-proposal.md#8-development-phases) |
+| Phase 3C | Job Explorer 前端：`/jobs` 搜索、快速及全部筛选、筛选标签、排序、分页、详情面板、手机单栏 | ✅（已对真实 API 手动验证，使用开发库副本） | [前端说明](api/phase-3c-job-explorer-frontend.md) |
+| Phase 3D | SQLite 副本、真实接口、Chrome 三种宽度、回归测试 | ✅ | [验收报告与截图](development/phase-3-acceptance.md) |
+| Phase 4B | 收藏、忽略、私人备注、申请及历史、多轮面试、个人列表和统计、职位浏览集成 | ✅ 后端 | [前端合约](api/phase-4-personal-job-management-contract.md) · [架构](architecture/phase-4-personal-job-management.md) |
+| Phase 4C | `/my-jobs` 统计、视图、筛选和记录面板（申请状态及历史、备注、多轮面试）；Job Explorer 收藏、忽略、显示已忽略职位、标记申请 | ✅（临时 SQLite 副本上对真实接口验证；PostgreSQL ⚠️） | [前端说明](api/phase-4c-personal-job-management-frontend.md) |
+| Phase 4D | 个人职位管理集成验收 | ✅ SQLite，开发库已升级 | [验收报告](development/phase-4-acceptance.md) |
+| Phase 5B | 个人匹配后端、混合评分、预算、缓存、后台任务 | ✅ 离线和单职位实时验证 | [接口合约](api/phase-5-personal-matching-contract.md) |
+| Phase 5C | 推荐页面：匹配进度、取消与冷却、分数和覆盖率、评分明细、筛选分页、个人操作 | ✅（临时 SQLite 副本上对真实接口验证 RuleOnly；Hybrid 仅模拟；PostgreSQL ⚠️） | [前端说明](api/phase-5c-personal-matching-frontend.md) |
+| Phase 5D | 匹配集成、实时批次、开发库升级 | ✅ SQLite | [验收](development/phase-5-acceptance.md) |
+| Phase 6B | 通勤后端 | ✅ 实测通过，开发库已升级 | [接口](api/phase-6-commute-intelligence-contract.md) |
+| Phase 6C | 通勤前端：设置页、按需计算、进度与取消、共用通勤信息、路线预览（停用） | ✅ 实时估算和地图已在 6D 验证 | [前端说明](api/phase-6c-commute-intelligence-frontend.md) |
+| Phase 6D（前端接入） | 路线预览接入后端、可用性开关、取消与失效、地图生命周期 | ✅ 实时联调通过 | [前端说明](api/phase-6d-route-preview-frontend.md) |
+| Phase 6D 实测 | 通勤、地图与开发库升级 | ✅ SQLite | [验收](development/phase-6-acceptance.md) |
+| Phase 7–10 | 公司情报、每日摘要、部署 | ❌ | [产品提案 §8](product/jobpilot-product-technical-proposal.md#8-development-phases) |
 
 ## 4. 职位来源
 
@@ -74,7 +100,7 @@ Phase 2G.0 已完成。Phase 2G.1 已完成[设计审计](development/phase-2g-1
 
 ## 5. 目前能用的功能和命令
 
-**网页功能**：邀请注册、登录 / 登出、Admin 邀请管理后台（`/admin`）、个人 Search Profile（`/search-profile`）。职位浏览 API 已完成，页面尚未实施。
+**网页功能**：邀请注册、登录 / 登出、Admin 邀请管理后台（`/admin`）、个人 Search Profile（`/search-profile`）、共享职位浏览 Job Explorer（`/jobs`，`/jobs?job=<id>` 直接打开职位）、个人职位管理 My Jobs（`/my-jobs`：收藏、忽略、备注、申请进度、面试）。My Jobs 需要已应用 AddPersonalJobs 的数据库。 推荐页 `/recommendations` 需要 AddPersonalMatching。通勤设置 `/commute-settings` 和通勤计算需要 AddCommuteIntelligence。
 
 **后端命令**（PowerShell，在仓库根目录执行；也可以在 `backend/JobPilot.API` 里用 `dotnet run -- …`）：
 
@@ -115,14 +141,14 @@ Phase 2G.0 已完成。Phase 2G.1 已完成[设计审计](development/phase-2g-1
 
 2G.1A 已完成，2G.1B 部分完成，2H 仍为拟定阶段。产品提案 §8 的编号是：Phase 3 = 全局职位 API，Phase 5 = 个人匹配。
 
-1. **Phase 3C — Job Explorer 前端（未启动）** 按已验证的 [API 合约](api/phase-3-job-explorer-contract.md) 接入。
-2. **个人匹配**：用每个用户的 Search Profile 匹配全局职位，结果属于用户数据，由后端按登录身份隔离（提案编号 Phase 5）。
+1. **Phase 5 已验收**。其他环境仍需手动应用各自的迁移。
+2. **部署前**：PostgreSQL 运行时尚未验证，生产环境密钥限制、额度和隐私配置需单独验收。未开始 Phase 7。
 3. **Phase 2H（拟定）**：浏览器扩展，从用户自己的浏览器收录 JobStreet 职位，复用 `jobstreet.list.v1` 模板。
 4. **其他**：对齐 EF 工具版本和 Node 版本；保留跨站详情复用、ATS 覆盖和历史数据限制的待办；生产前验证 PostgreSQL 迁移、登录、邀请、档案、职位证据、事务回滚、并发和序列化失败处理，并验证长期调度。
 
 ## 8. 运维须知
 
-部署本版后端前需在 AddSalaryEvidence 后显式应用对应提供程序的 AddApplicationUrls 迁移。启动时不自动迁移。历史记录保持空值，不能还原此前丢失的地址。
+使用个人匹配前须显式应用对应提供程序的 AddPersonalMatching。启动时不自动迁移。
 
 **Secrets**（开发用 User Secrets，生产用环境变量；只写名称，不写值）：
 

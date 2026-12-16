@@ -4,6 +4,8 @@ Use GET with credentials included and the existing JobPilot.Auth HTTP-only cooki
 
 ## GET /api/v1/jobs
 
+Phase 4B adds includeIgnored=true to include the current owner's ignored jobs (default false). Other filters still apply. Each item and detail.job includes the [personal state](phase-4-personal-job-management-contract.md). No shared caching. Ignored jobs remain accessible by ID.
+
 Each optional key occurs once. Invalid or unknown inputs return 400 ValidationProblemDetails with errors keyed by field. Omit unused keys. Values within each CSV filter are OR (1–20 names, each up to 64 characters, case insensitive). Combine categories with AND.
 
 - q, company, location are trimmed literal substrings up to 200 characters. q matches a single phrase in title, company or description. Encode C# as C%23 and C++ as C%2B%2B. No wildcard syntax. Company and location also search normalized keys.
@@ -19,7 +21,7 @@ Each optional key occurs once. Invalid or unknown inputs return 400 ValidationPr
 GET /api/v1/jobs?q=C%23&availability=Active,Candidate&minSalary=4000
 
 ```json
-{"items":[{"id":"11111111-1111-1111-1111-111111111111","title":"C# Developer","companyName":"Example","location":null,"employmentType":"FullTime","workArrangement":"Unknown","salary":{"minimum":4000,"maximum":5000,"currency":"MYR","period":"Monthly","quality":"Reliable","originalText":"RM 4000 - 5000 monthly","reasons":[]},"availability":"Active","publishedAt":null,"firstDiscoveredAt":"2026-12-13T00:00:00Z","lastVerifiedAt":"2026-12-14T00:00:00Z","sources":["hiredly"],"hasEligibleApplicationUrl":false}],"pagination":{"page":1,"pageSize":20,"totalItems":1,"totalPages":1,"hasNextPage":false,"hasPreviousPage":false}}
+{"items":[{"id":"11111111-1111-1111-1111-111111111111","title":"C# Developer","companyName":"Example","location":null,"employmentType":"FullTime","workArrangement":"Unknown","salary":{"minimum":4000,"maximum":5000,"currency":"MYR","period":"Monthly","quality":"Reliable","originalText":"RM 4000 - 5000 monthly","reasons":[]},"availability":"Active","publishedAt":null,"firstDiscoveredAt":"2026-12-13T00:00:00Z","lastVerifiedAt":"2026-12-14T00:00:00Z","sources":["hiredly"],"hasEligibleApplicationUrl":false,"personal":{"isSaved":false,"isIgnored":false,"applicationStatus":"NotApplied","hasApplication":false}}],"pagination":{"page":1,"pageSize":20,"totalItems":1,"totalPages":1,"hasNextPage":false,"hasPreviousPage":false}}
 ```
 
 Location, employmentType, publishedAt, lastVerifiedAt (latest across listings), both salary amounts, currency, period and originalText can be null. Display reasons as warning codes. Only Reliable supports numeric comparisons. Never fill missing values from other listings.
@@ -41,7 +43,7 @@ Returns sources (stored code/name pairs excluding the google_jobs discovery chan
 GET /api/v1/jobs/11111111-1111-1111-1111-111111111111
 
 ```json
-{"job":{"id":"11111111-1111-1111-1111-111111111111","title":"C# Developer","companyName":"Example","location":null,"employmentType":"FullTime","workArrangement":"Unknown","salary":{"minimum":4000,"maximum":5000,"currency":"MYR","period":"Monthly","quality":"Reliable","originalText":"RM 4000 - 5000 monthly","reasons":[]},"availability":"Active","publishedAt":null,"firstDiscoveredAt":"2026-12-13T00:00:00Z","lastVerifiedAt":"2026-12-14T00:00:00Z","sources":["hiredly"],"hasEligibleApplicationUrl":false},"description":"Build APIs.","listings":[{"source":"hiredly","availability":"Active","expiresAt":null}],"application":null}
+{"job":{"id":"11111111-1111-1111-1111-111111111111","title":"C# Developer","companyName":"Example","location":null,"employmentType":"FullTime","workArrangement":"Unknown","salary":{"minimum":4000,"maximum":5000,"currency":"MYR","period":"Monthly","quality":"Reliable","originalText":"RM 4000 - 5000 monthly","reasons":[]},"availability":"Active","publishedAt":null,"firstDiscoveredAt":"2026-12-13T00:00:00Z","lastVerifiedAt":"2026-12-14T00:00:00Z","sources":["hiredly"],"hasEligibleApplicationUrl":false,"personal":{"isSaved":false,"isIgnored":false,"applicationStatus":"NotApplied","hasApplication":false}},"description":"Build APIs.","listings":[{"source":"hiredly","availability":"Active","expiresAt":null}],"application":null}
 ```
 
 GET /api/v1/jobs/filter-options (example with one stored platform)

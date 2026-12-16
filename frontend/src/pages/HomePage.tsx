@@ -16,7 +16,11 @@ export default function HomePage() {
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <h1 className="text-2xl font-semibold tracking-tight">You're signed in</h1>
           <p className="mt-3 max-w-xl leading-7 text-slate-600">
-            Welcome to JobPilot. Job search and intelligence features will be added in later phases.
+            Welcome to JobPilot. Browse every collected job in{' '}
+            <Link to="/jobs" className="font-medium text-indigo-700 hover:text-indigo-900">
+              Job Explorer
+            </Link>
+            .
           </p>
           {user && user.roles.length > 0 && (
             <p className="mt-4 text-sm text-slate-500">

@@ -28,6 +28,7 @@ public sealed class ExplorerFixture : TimeProvider, IAsyncLifetime
     public static Guid Id(int n) => Guid.Parse($"11111111-1111-1111-1111-{n:D12}");
     public int Outbound;
     public readonly List<string> Reads = [];
+    public Action<IServiceCollection>? ConfigureTestServices { get; init; }
 
     private sealed class ReadCounter(ExplorerFixture owner) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
     {
@@ -36,7 +37,8 @@ public sealed class ExplorerFixture : TimeProvider, IAsyncLifetime
                 Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result,
                 CancellationToken token = default)
         {
-            if (command.CommandText.StartsWith("SELECT", StringComparison.Ordinal)) owner.Reads.Add(command.CommandText);
+            if (command.CommandText.StartsWith("SELECT", StringComparison.Ordinal))
+                lock (owner.Reads) owner.Reads.Add(command.CommandText);
             return ValueTask.FromResult(result);
         }
     }
@@ -66,6 +68,7 @@ public sealed class ExplorerFixture : TimeProvider, IAsyncLifetime
                 s.AddSingleton<TimeProvider>(this);
                 s.ConfigureDbContext<JobPilotDbContext>(o => o.AddInterceptors(new ReadCounter(this)));
                 s.ConfigureHttpClientDefaults(c => c.ConfigurePrimaryHttpMessageHandler(() => new Block(this)));
+                ConfigureTestServices?.Invoke(s);
             });
         });
         using var scope = Factory.Services.CreateScope();
@@ -175,7 +178,9 @@ public sealed class ExplorerTests(ExplorerFixture f) : IClassFixture<ExplorerFix
             Assert.Equal(await admin.GetStringAsync(url), await f.User.GetStringAsync(url));
             Assert.True(paths.GetProperty(Path + suffix).TryGetProperty("get", out _));
         }
-        Assert.Equal(19, paths.GetProperty(Path).GetProperty("get").GetProperty("parameters").GetArrayLength());
+        var parameters = paths.GetProperty(Path).GetProperty("get").GetProperty("parameters");
+        Assert.Equal(20, parameters.GetArrayLength());
+        Assert.Contains(parameters.EnumerateArray(), p => p.GetProperty("name").GetString() == "includeIgnored");
         var options = await Get<ExplorerOptions>(Path + "/filter-options");
         Assert.Contains(options.Sources, x => x.Code == "hiredly");
         Assert.DoesNotContain(options.Sources, x => x.Code == "google_jobs");

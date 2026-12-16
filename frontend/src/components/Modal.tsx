@@ -23,6 +23,23 @@ interface ModalProps {
   description?: ReactNode
   /** Element to focus when the dialog opens. Defaults to the first focusable control. */
   initialFocusRef?: RefObject<HTMLElement | null>
+  /**
+   * 'center' (default) is a compact centred dialog. 'side' is a full-height panel
+   * on the right (full width on small screens), for longer forms such as filters.
+   * 'large' fills a small screen and is a wide centred panel from the sm breakpoint,
+   * for rich content such as a map.
+   */
+  placement?: 'center' | 'side' | 'large'
+  /** Optional sticky footer, rendered below the scrollable content (side placement). */
+  footer?: ReactNode
+}
+
+const PLACEMENT_CLASSES = {
+  center:
+    'm-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-white p-0 text-slate-900 shadow-xl outline-none backdrop:bg-slate-900/40',
+  side: 'my-0 mr-0 ml-auto h-dvh max-h-dvh w-full max-w-md overflow-hidden bg-white p-0 text-slate-900 shadow-xl outline-none backdrop:bg-slate-900/40 sm:rounded-l-2xl',
+  large:
+    'm-0 h-dvh max-h-dvh w-full max-w-none overflow-hidden bg-white p-0 text-slate-900 shadow-xl outline-none backdrop:bg-slate-900/50 sm:m-auto sm:h-[min(92dvh,48rem)] sm:w-[calc(100%-2rem)] sm:max-w-6xl sm:rounded-2xl',
 }
 
 const FOCUSABLE_SELECTOR = [
@@ -57,6 +74,8 @@ export default function Modal({
   dismissible = true,
   description,
   initialFocusRef,
+  placement = 'center',
+  footer,
 }: ModalProps) {
   const titleId = useId()
   const descriptionId = useId()
@@ -84,7 +103,12 @@ export default function Modal({
       unmounting.current = true
       if (dialog.open) dialog.close()
       // Return focus to whatever opened the dialog, if it still exists.
-      if (opener?.isConnected) opener.focus()
+      if (opener?.isConnected) {
+        opener.focus()
+        // The opener may be re-enabled in the same commit that closes the dialog:
+        // try once more after React has finished updating the page.
+        if (document.activeElement !== opener) queueMicrotask(() => opener.isConnected && opener.focus())
+      }
     }
     // Open exactly once per mount; initialFocusRef is read at open time only.
   }, [])
@@ -164,8 +188,24 @@ export default function Modal({
       onClose={handleNativeClose}
       onMouseDown={handleMouseDown}
       onClick={handleClick}
-      className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-white p-0 text-slate-900 shadow-xl outline-none backdrop:bg-slate-900/40"
+      className={PLACEMENT_CLASSES[placement]}
     >
+      {placement === 'side' || placement === 'large' ? (
+        <div className="flex h-full flex-col">
+          <div className="border-b border-slate-200 px-5 py-4">
+            <h2 id={titleId} className="text-lg font-semibold tracking-tight text-slate-900">
+              {title}
+            </h2>
+            {description && (
+              <div id={descriptionId} className="mt-1 text-sm leading-6 text-slate-600">
+                {description}
+              </div>
+            )}
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">{children}</div>
+          {footer && <div className="border-t border-slate-200 bg-slate-50 px-5 py-3">{footer}</div>}
+        </div>
+      ) : (
       <div className="p-6">
         <h2 id={titleId} className="text-lg font-semibold tracking-tight text-slate-900">
           {title}
@@ -176,7 +216,9 @@ export default function Modal({
           </div>
         )}
         <div className="mt-4">{children}</div>
+        {footer && <div className="mt-4">{footer}</div>}
       </div>
+      )}
     </dialog>
   )
 }

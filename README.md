@@ -1,17 +1,30 @@
 # JobPilot
 
-JobPilot is a small, invitation-only, multi-user job-intelligence platform for the Malaysian job market. It has invitation-based authentication, an Admin dashboard, a private Search Profile per user, and a shared global job catalogue. The catalogue is filled by polite direct crawlers (Hiredly, Ricebowl/MauKerja) and a SerpApi Google Jobs channel. Job browsing and personal matching are not built yet.
+JobPilot is a small, invitation-only, multi-user job-intelligence platform for the Malaysian job market. It has invitation-based authentication, an Admin dashboard, a private Search Profile per user, and a shared global job catalogue. The catalogue is filled by polite direct crawlers (Hiredly, Ricebowl/MauKerja) and a SerpApi Google Jobs channel. Signed-in users can browse the shared catalogue in Job Explorer (`/jobs`). In My Jobs (`/my-jobs`) they can save and ignore jobs, keep private notes, track application status and record interviews. Personal matching is available at `/recommendations` and through the backend API.
 
 ## Current status
 
-As of 2026-12-14: `dotnet build` succeeds and **194/194 backend tests pass**. Frontend tests were not run on that date.
+[Phase 6 acceptance](docs/development/phase-6-acceptance.md) is **complete for SQLite development**. Live Matrix, route preview, Google Maps rendering, replay and cleanup passed. The development database is at AddCommuteIntelligence. All 999 regression tests passed. Production remains blocked pending PostgreSQL runtime and deployment verification.
 
-- **Done:** Phase 1 foundation; authentication, invitations and Admin dashboard (Phase 2A–2D.3); Search Profile API and page (2E.1–2E.3); global job model (2F); SerpApi Google Jobs channel; direct crawlers and scheduler (2G).
-- **Off by default:** every job source and the 12:00/18:00 scheduler. Enable them explicitly (see below).
-- **Not implemented:** MYFutureJobs (browser-only site), direct JobStreet/Indeed crawling (blocked by Cloudflare), job browse API/UI, matching.
-- **Not verified:** PostgreSQL migrations and runtime; long-running scheduler stability.
+[Commute settings and calculations](docs/api/phase-6c-commute-intelligence-frontend.md) and the [route preview integration](docs/api/phase-6d-route-preview-frontend.md) use [POST-only route delivery](docs/api/phase-6-commute-intelligence-contract.md). Maps, preview and scheduling remain disabled. Live retesting needs separate approval.
+[Phase 5 acceptance](docs/development/phase-5-acceptance.md) passed for SQLite development on 2026-12-15. All **541 backend and 293 frontend tests** passed. The development database was backed up and upgraded to `AddPersonalMatching`. Other databases require the corresponding provider-specific migration before using matching. Startup never applies migrations.
+
+The [Recommendations page](docs/api/phase-5c-personal-matching-frontend.md) shows progress, cancellation, evidence and score breakdowns, filters and personal actions. The [matching API](docs/api/phase-5-personal-matching-contract.md) defaults to rule-based scoring. One approved live batch of five synthetic jobs verified Hybrid results in Chrome. PostgreSQL runtime verification remains mandatory before production deployment.
+
+[Phase 4 acceptance](docs/development/phase-4-acceptance.md) passed on SQLite on 2026-12-15. All **459 backend and 238 frontend tests** passed, along with both builds and TypeScript checks. The local development database was backed up and migrated to `AddPersonalJobs`. Other databases need the [provider-specific upgrade](docs/architecture/phase-4-personal-job-management.md) before using Job Explorer or My Jobs. PostgreSQL runtime and concurrency checks remain open before deployment.
+
+- **Done:** Phase 1 foundation; authentication, invitations and Admin dashboard (Phase 2A–2D.3); Search Profile API and page (2E.1–2E.3); global job model (2F); SerpApi Google Jobs channel; direct crawlers and scheduler (2G); Job Explorer API (3B) and page (3C); personal job management API (4B) and My Jobs page (4C); personal matching API (5B) and Recommendations page (5C), and SQLite integration acceptance (5D).
+- **Off by default:** live AI matching and the discovery scheduler. Check individual source settings before manual discovery.
+- **Not implemented:** MYFutureJobs (browser-only site), direct JobStreet/Indeed crawling (blocked by Cloudflare).
+- **Not verified:** PostgreSQL runtime; long-running scheduler stability.
 
 Full status, source table, commands and roadmap: **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**. Release history: [CHANGELOG.md](CHANGELOG.md).
+
+## Personal matching configuration
+
+Authenticated manual runs work without AI. `Matching:Enabled` defaults to false. The dedicated chat client reuses `DeepSeek:ApiKey` from User Secrets or `DeepSeek__ApiKey` from the environment. Never put credentials in project files. Keep AI off until live use is approved. Discovery enrichment and scheduling remain independent.
+
+Use the Matching section or environment variables such as `Matching__TimeoutSeconds`. Defaults include Model deepseek-flash, Endpoint https://api.deepseek.com/chat/completions, TimeoutSeconds 30, MaxOutputTokens 3000, Shortlist 40, Target 20, BatchSize 5, Concurrency 2, Capacity 10, MaxRetry 1, CacheDays 7, CooldownMinutes 30, MinimumCoverage 0.5, DailyPerUser 40, DailyGlobal 400 and DailyRequests 80. See [rules, versioning and budget policy](docs/architecture/phase-5-personal-matching.md). Run a single instance.
 
 ## Technology
 
@@ -65,10 +78,25 @@ npm run dev
 
 Vite serves the frontend locally and proxies `/api` to `https://localhost:7241`. Set `VITE_API_PROXY_TARGET` to override the proxy target. Set `VITE_API_BASE_URL` when the API is hosted at a different origin. Copy `.env.example` to `.env.local` for local overrides. Never put secrets in `VITE_*` values; frontend variables are public.
 
-Node does not read the Windows certificate store by default, so the proxy rejects the ASP.NET Core development certificate with a `self-signed certificate` error (HTTP 502 in the browser). After `dotnet dev-certs https --trust`, start Vite with Node's system CA store enabled:
+On Windows, trust the ASP.NET development certificate with `dotnet dev-certs https --trust`. Node 24.8.0 returned proxy errors (502) here with `--use-system-ca`, including when combined with an extra PEM. The following uses only the public certificate as an extra CA for this PowerShell session. Start the API first. Use a fresh PowerShell 7 terminal in `frontend` without `--use-system-ca` or custom CA settings. The API must be serving the matching certificate at https://localhost:7241.
 
 ```powershell
-$env:NODE_OPTIONS = "--use-system-ca"; npm run dev
+dotnet dev-certs https --check --verbose
+# Enter the valid development certificate thumbprint shown above.
+$thumb = Read-Host 'Development certificate thumbprint'
+$cert = Get-Item -LiteralPath "Cert:\CurrentUser\My\$thumb" -ErrorAction Stop
+if ($cert.Subject -ne 'CN=localhost' -or !(Test-Path -LiteralPath "Cert:\CurrentUser\Root\$thumb")) { throw 'Check localhost certificate trust' }
+$pem = Join-Path $env:TEMP "jobpilot-$([guid]::NewGuid()).pem"
+try {
+    $cert.ExportCertificatePem() | Set-Content -LiteralPath $pem -Encoding ascii
+    $env:NODE_EXTRA_CA_CERTS = $pem
+    node -e "fetch('https://localhost:7241/api/v1/health').then(r=>{if(!r.ok)process.exitCode=1})"
+    if ($LASTEXITCODE) { throw 'Check the API and certificate' }
+    npm run dev
+} finally {
+    Remove-Item Env:NODE_EXTRA_CA_CERTS -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $pem -ErrorAction SilentlyContinue
+}
 ```
 
 Frontend unit tests use Vitest with jsdom and React Testing Library: `npm test` (from `frontend/`).

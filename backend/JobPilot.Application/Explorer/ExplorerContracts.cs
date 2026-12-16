@@ -1,4 +1,5 @@
 using JobPilot.Application.Discovery;
+using JobPilot.Application.PersonalJobs;
 using JobPilot.Domain.Jobs;
 
 namespace JobPilot.Application.Explorer;
@@ -40,16 +41,19 @@ public sealed record JobPay(decimal? Minimum, decimal? Maximum, string? Currency
     SalaryQuality Quality, string? OriginalText, IReadOnlyList<SalaryReason> Reasons);
 public sealed record JobItem(Guid Id, string Title, string CompanyName, string? Location,
     JobEmploymentType? EmploymentType, JobWorkArrangement WorkArrangement, JobPay Salary, Availability Availability,
-    DateTime? PublishedAt, DateTime FirstDiscoveredAt, DateTime? LastVerifiedAt, string[] Sources, bool HasEligibleApplicationUrl);
+    DateTime? PublishedAt, DateTime FirstDiscoveredAt, DateTime? LastVerifiedAt, string[] Sources, bool HasEligibleApplicationUrl,
+    PersonalState Personal);
 public sealed record ListingInfo(string Source, Availability Availability, DateTime? ExpiresAt);
 public sealed record ApplyLink(string Url, string Source, Destination Category, Availability Availability, bool Verified);
-public sealed record JobDetail(JobItem Job, string? Description, ListingInfo[] Listings, ApplyLink? Application);
+public sealed record JobDetail(JobItem Job, string? Description, ListingInfo[] Listings, ApplyLink? Application,
+    string Commute = "NotCalculated");
 public sealed record Pagination(int Page, int PageSize, int TotalItems, int TotalPages, bool HasNextPage, bool HasPreviousPage);
 public sealed record JobPage(JobItem[] Items, Pagination Pagination);
 
 public interface IJobExplorer
 {
     Task<ExplorerOptions> Options(CancellationToken token);
-    Task<JobDetail?> Detail(Guid id, CancellationToken token);
-    Task<JobPage> Browse(ExplorerQuery query, CancellationToken token);
+    Task<JobDetail?> Detail(string owner, Guid id, CancellationToken token);
+    Task<JobPage> Browse(string owner, ExplorerQuery query, bool includeIgnored, CancellationToken token);
+    Task<Dictionary<Guid, JobItem>> Summaries(string owner, Guid[] ids, DateTimeOffset now, CancellationToken token);
 }

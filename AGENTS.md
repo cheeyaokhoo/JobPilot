@@ -10,3 +10,11 @@
 - After implementation, run relevant builds and tests. Report only checks that were actually run and their observed results.
 - Update documentation when confirmed architectural or API decisions change.
 - Work incrementally and implement only what the requested phase includes.
+
+## Layered verification
+
+- Establish the relevant baseline at the start of a formal package. Use targeted tests for isolated work and focused red-green regressions for defects.
+- Close backend or frontend packages with the corresponding complete suite. For final phase acceptance run both suites at baseline and again at closeout. Verify migration and data integrity for database changes. Deployment also requires full regression and environment-specific checks.
+- Reuse successful evidence within the same task while code and environment are unchanged. Avoid repeated full runs after small edits. Never weaken tests or add cases solely to inflate totals.
+- Keep automated tests free of paid provider calls. Live checks need separate authorization. Report observed results only.
+- Read relevant files, preserve existing design, make focused changes and summarize successful checks. Inspect detailed logs for failures and avoid repetitive reporting.

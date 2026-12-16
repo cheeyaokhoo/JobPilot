@@ -476,6 +476,22 @@ describe('invitation generation', () => {
     expect(within(result).getByTestId('invitation-code').textContent).toBe(SECRET_CODE)
   })
 
+  it('synchronizes reload protection with the visible AdminDashboard result', async () => {
+
+    const unloadAllowed: boolean[] = []
+    const observer = new MutationObserver(() => {
+      if (!unloadAllowed.length && screen.queryByTestId('invitation-code'))
+        unloadAllowed.push(window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+    })
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+    try {
+      await generateCode()
+      expect(unloadAllowed).toEqual([false])
+    } finally {
+      observer.disconnect()
+    }
+  })
+
   it('warns before the page is unloaded while the code is shown', async () => {
     const result = await generateCode()
     const whileShown = new Event('beforeunload', { cancelable: true })

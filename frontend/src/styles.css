@@ -1,1 +1,11 @@
 @import "tailwindcss";
+
+/* Route preview: the map fades in once (skipped under prefers-reduced-motion via motion-safe). */
+@keyframes route-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

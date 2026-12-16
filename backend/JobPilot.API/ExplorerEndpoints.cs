@@ -11,11 +11,15 @@ internal static class ExplorerEndpoints
         group.MapGet("/filter-options", async (HttpRequest request, IJobExplorer reader, CancellationToken token) =>
             request.Query.Count > 0 ? Invalid("query") : Results.Ok(await reader.Options(token)))
             .WithName("JobFilterOptions").Produces<ExplorerOptions>().ProducesValidationProblem().ProducesProblem(401);
-        group.MapGet("/{id}", async (string id, HttpRequest request, IJobExplorer reader, CancellationToken token) =>
+        group.MapGet("/{id}", async (string id, HttpRequest request, IJobExplorer reader,
+            JobPilot.Infrastructure.Commute.Commutes commute, CancellationToken token) =>
         {
             if (request.Query.Count > 0) return Invalid("query");
             if (!Guid.TryParseExact(id, "D", out var key)) return Invalid("id");
-            return await reader.Detail(key, token) is { } result ? Results.Ok(result) :
+            return await reader.Detail(request.Owner(), key, token) is { } result ? Results.Ok(result with
+            {
+                Commute = (await commute.States(request.Owner(), [key], token)).GetValueOrDefault(key, "Unavailable")
+            }) :
                 Results.Problem(statusCode: 404, title: "Job not found.",
                     extensions: new Dictionary<string, object?> { ["code"] = "JOB_NOT_FOUND" });
         }).WithName("JobDetail").Produces<JobDetail>().ProducesValidationProblem().ProducesProblem(401).ProducesProblem(404);
@@ -40,6 +44,7 @@ internal static class ExplorerEndpoints
         string? salaryCurrency,
         string? salaryPeriod,
         string? includeUndisclosedSalary,
+        string? includeIgnored,
         string? sort,
         string? page,
         string? pageSize);
@@ -115,6 +120,7 @@ internal static class ExplorerEndpoints
             Positive("page", p.page, 1, int.MaxValue), Positive("pageSize", p.pageSize, options.DefaultPageSize, options.MaxPageSize));
         if (query.From > query.To) errors["publishedTo"] = ["End precedes start."];
         if (query.Min > query.Max) errors["maxSalary"] = ["Maximum below minimum."];
-        return errors.Count > 0 ? Results.ValidationProblem(errors) : Results.Ok(await reader.Browse(query, token));
+        var includeIgnored = Flag("includeIgnored", p.includeIgnored) ?? false;
+        return errors.Count > 0 ? Results.ValidationProblem(errors) : Results.Ok(await reader.Browse(request.Owner(), query, includeIgnored, token));
     }
 }

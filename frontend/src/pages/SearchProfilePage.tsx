@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { formatDateTime } from '../admin/format'
 import type { LoadState } from '../admin/loadState'
 import Alert from '../components/Alert'
@@ -78,7 +78,7 @@ export default function SearchProfilePage() {
   }, [focusKey])
 
   // Warn before closing or reloading the tab with unsaved changes.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!dirty) return
     const handler = (event: BeforeUnloadEvent) => {
       event.preventDefault()

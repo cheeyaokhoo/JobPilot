@@ -1,11 +1,24 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from '../auth/AuthContext'
 import { RedirectIfAuthenticated, RequireAdmin, RequireAuth } from '../auth/RouteGuards'
-import AdminDashboardPage from './AdminDashboardPage'
+import { PersonalJobsScope } from '../myJobs/PersonalJobsContext'
+import { lazy, Suspense } from 'react'
 import HomePage from './HomePage'
+import JobExplorerPage from './JobExplorerPage'
 import LoginPage from './LoginPage'
+import MyJobsPage from './MyJobsPage'
+import RecommendationsPage from './RecommendationsPage'
 import RegisterPage from './RegisterPage'
-import SearchProfilePage from './SearchProfilePage'
+
+function pageLoadError() {
+  return { default: () => <p role="alert">This page could not load. Please reload to try again.</p> }
+}
+
+const AdminDashboardPage = lazy(() => import('./AdminDashboardPage').catch(pageLoadError))
+const SearchProfilePage = lazy(() => import('./SearchProfilePage').catch(pageLoadError))
+const CommuteSettingsPage = lazy(() => import('./CommuteSettingsPage').catch(pageLoadError))
+// Development-only synthetic route-preview demonstration; removed from production builds.
+const RoutePreviewDemoPage = import.meta.env.DEV ? lazy(() => import('../commute/preview/RoutePreviewDemoPage').catch(pageLoadError)) : null
 
 export default function App() {
   return (
@@ -23,10 +36,19 @@ export function AppRoutes() {
         <Route path="/register" element={<RegisterPage />} />
       </Route>
       <Route element={<RequireAuth />}>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/search-profile" element={<SearchProfilePage />} />
-        <Route element={<RequireAdmin />}>
-          <Route path="/admin" element={<AdminDashboardPage />} />
+        <Route element={<PersonalJobsScope />}>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/jobs" element={<JobExplorerPage />} />
+          <Route path="/recommendations" element={<RecommendationsPage />} />
+          <Route path="/my-jobs" element={<MyJobsPage />} />
+          <Route path="/search-profile" element={<Suspense fallback={<p role="status">Loading page…</p>}><SearchProfilePage /></Suspense>} />
+          <Route path="/commute-settings" element={<Suspense fallback={<p role="status">Loading page…</p>}><CommuteSettingsPage /></Suspense>} />
+          {RoutePreviewDemoPage && (
+            <Route path="/dev/route-preview-demo" element={<Suspense fallback={<p role="status">Loading page…</p>}><RoutePreviewDemoPage /></Suspense>} />
+          )}
+          <Route element={<RequireAdmin />}>
+            <Route path="/admin" element={<Suspense fallback={<p role="status">Loading page…</p>}><AdminDashboardPage /></Suspense>} />
+          </Route>
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

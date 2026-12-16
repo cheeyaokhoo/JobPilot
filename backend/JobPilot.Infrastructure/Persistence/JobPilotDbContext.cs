@@ -1,5 +1,8 @@
 using JobPilot.Infrastructure.Identity;
 using JobPilot.Domain.Jobs;
+using JobPilot.Domain.PersonalJobs;
+using JobPilot.Domain.Matching;
+using JobPilot.Domain.Commute;
 using JobPilot.Domain.SearchProfiles;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -13,13 +16,100 @@ public sealed class JobPilotDbContext(DbContextOptions<JobPilotDbContext> option
     public DbSet<Invitation> Invitations => Set<Invitation>();
     public DbSet<SearchProfile> SearchProfiles => Set<SearchProfile>();
     public DbSet<Job> Jobs => Set<Job>();
+    public DbSet<UserJob> UserJobs => Set<UserJob>();
+    public DbSet<JobApplication> JobApplications => Set<JobApplication>();
+    public DbSet<JobApplicationStatusHistory> JobApplicationStatusHistory => Set<JobApplicationStatusHistory>();
+    public DbSet<JobInterview> JobInterviews => Set<JobInterview>();
     public DbSet<JobSource> JobSources => Set<JobSource>();
     public DbSet<JobSourceListing> JobSourceListings => Set<JobSourceListing>();
     public DbSet<DiscoveryRun> DiscoveryRuns => Set<DiscoveryRun>();
+    public DbSet<MatchingRun> MatchingRuns => Set<MatchingRun>();
+    public DbSet<JobMatchResult> JobMatchResults => Set<JobMatchResult>();
+    public DbSet<UserCommuteSettings> UserCommuteSettings => Set<UserCommuteSettings>();
+    public DbSet<CompanyLocationResearch> CompanyLocationResearch => Set<CompanyLocationResearch>();
+    public DbSet<JobWorkplaceLocation> JobWorkplaceLocations => Set<JobWorkplaceLocation>();
+    public DbSet<CommuteResult> CommuteResults => Set<CommuteResult>();
+    public DbSet<CommuteRun> CommuteRuns => Set<CommuteRun>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<UserCommuteSettings>(e =>
+        {
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasOne<ApplicationUser>().WithOne().HasForeignKey<UserCommuteSettings>(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<CompanyLocationResearch>().HasKey(x => x.Key);
+        builder.Entity<JobWorkplaceLocation>(e =>
+        {
+            e.HasKey(x => x.JobId);
+            e.HasOne<Job>().WithOne().HasForeignKey<JobWorkplaceLocation>(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<CommuteResult>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.JobId });
+            e.HasOne<UserCommuteSettings>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Job>().WithMany().HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<CommuteRun>(e =>
+        {
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => x.UserId).IsUnique().HasFilter("\"CompletedAt\" IS NULL");
+            e.HasIndex(x => new { x.UserId, x.RequestedAt });
+            e.HasIndex(x => x.LastAttemptAt);
+            e.Property(x => x.Status).IsConcurrencyToken();
+        });
+        builder.Entity<MatchingRun>(e =>
+        {
+            // Preserve global reservations even if the account is deleted.
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => new { x.UserId, x.RequestedAt });
+            e.HasIndex(x => x.UserId).IsUnique().HasFilter("\"CompletedAt\" IS NULL");
+            e.HasIndex(x => x.LastAttemptAt);
+            e.Property(x => x.Status).IsConcurrencyToken();
+        });
+        builder.Entity<JobMatchResult>(e =>
+        {
+            e.ToTable("JobMatchResults", t => t.HasCheckConstraint("CK_Match_Ranges",
+                "\"FinalScore\" BETWEEN 0 AND 100 AND \"RankingScore\" BETWEEN 0 AND 100 AND \"EvidenceCoverage\" BETWEEN 0 AND 1"));
+            e.HasIndex(x => new { x.UserId, x.JobId }).IsUnique();
+            e.HasIndex(x => new { x.UserId, x.RankingScore });
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Job>().WithMany().HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<MatchingRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<UserJob>(e =>
+        {
+            e.ToTable("UserJobs", t => t.HasCheckConstraint("CK_UserJobs_Flags", "NOT (\"IsSaved\" AND \"IsIgnored\")"));
+            e.HasIndex(x => new { x.UserId, x.JobId }).IsUnique();
+            e.HasIndex(x => new { x.UserId, x.UpdatedAt });
+            e.Property(x => x.PersonalNotes).HasMaxLength(10000);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Job).WithMany().HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Application).WithOne().HasForeignKey<JobApplication>(x => x.UserJobId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<JobApplication>(e =>
+        {
+            e.HasIndex(x => x.UserJobId).IsUnique();
+            e.HasMany(x => x.History).WithOne().HasForeignKey(x => x.JobApplicationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Interviews).WithOne().HasForeignKey(x => x.JobApplicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<JobApplicationStatusHistory>().HasIndex(x => new { x.JobApplicationId, x.ChangedAt });
+        builder.Entity<JobInterview>(e =>
+        {
+            e.HasIndex(x => new { x.JobApplicationId, x.Status, x.ScheduledAt });
+            e.Property(x => x.LocationOrMeetingLink).HasMaxLength(2000);
+            e.Property(x => x.Notes).HasMaxLength(10000);
+        });
+        foreach (var type in new[] { typeof(UserJob), typeof(JobApplication), typeof(JobApplicationStatusHistory), typeof(JobInterview),
+            typeof(MatchingRun), typeof(JobMatchResult) })
+        {
+            builder.Entity(type).Property<Guid>("Id").ValueGeneratedNever();
+            foreach (var property in type.GetProperties().Where(p => p.PropertyType == typeof(DateTime) || p.PropertyType == typeof(DateTime?)))
+                builder.Entity(type).Property(property.Name).HasConversion(new ValueConverter<DateTime, DateTime>(
+                    value => value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc)));
+        }
 
         builder.Entity<SearchProfile>(entity =>
         {

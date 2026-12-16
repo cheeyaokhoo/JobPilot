@@ -2,6 +2,8 @@ using System.Data;
 using System.Text.Json;
 using JobPilot.Application.Discovery;
 using JobPilot.Application.Explorer;
+using JobPilot.Application.PersonalJobs;
+using JobPilot.Domain.PersonalJobs;
 using JobPilot.Domain.Jobs;
 using JobPilot.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -62,7 +64,7 @@ internal sealed class JobExplorer(JobPilotDbContext db, JobLifecycle lifecycle, 
         return option?.Url is { } url ? new(url, option.SourceCode, option.Category, option.Availability, option.Verified) : null;
     }
 
-    private JobDetail Project(Job j, IEnumerable<Row> rows, DateTimeOffset now, Availability? state = null)
+    private JobDetail Project(Job j, IEnumerable<Row> rows, DateTimeOffset now, PersonalState personal, Availability? state = null)
     {
         var listings = state.HasValue ? Array.Empty<ListingInfo>() : rows.Select(r => new ListingInfo(r.Code,
             lifecycle.Evaluate(r.Listing, r.Code, now), r.Listing.SourceExpiresAt?.UtcDateTime)).ToArray();
@@ -71,21 +73,26 @@ internal sealed class JobExplorer(JobPilotDbContext db, JobLifecycle lifecycle, 
             j.WorkArrangement ?? JobWorkArrangement.Unknown, Pay(rows, j.SalaryMin != null || j.SalaryMax != null, now),
             state ?? JobLifecycle.Rollup(listings.Select(l => l.Availability)),
             rows.Max(r => r.Listing.SourcePublishedAt)?.UtcDateTime, j.FirstDiscoveredAt.UtcDateTime,
-            rows.Max(r => r.Listing.LastVerifiedAt)?.UtcDateTime, rows.Select(r => r.Code).Distinct().ToArray(), link != null);
+            rows.Max(r => r.Listing.LastVerifiedAt)?.UtcDateTime, rows.Select(r => r.Code).Distinct().ToArray(), link != null, personal);
         return new(item, j.Description?.Replace('<', '＜').Replace('>', '＞'), listings, link);
     }
 
     private Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> Snapshot(CancellationToken token) =>
         db.Database.BeginTransactionAsync(db.Database.IsSqlite() ? IsolationLevel.Serializable : IsolationLevel.RepeatableRead, token);
 
-    public async Task<JobDetail?> Detail(Guid id, CancellationToken token)
+    private IQueryable<UserJob> Owned(string owner) => db.UserJobs.AsNoTracking().Where(u => u.UserId == owner);
+
+    public async Task<JobDetail?> Detail(string owner, Guid id, CancellationToken token)
     {
         var now = clock.GetUtcNow();
         await using var snapshot = await Snapshot(token);
         var job = await db.Jobs.AsNoTracking().SingleOrDefaultAsync(j => j.Id == id, token);
         if (job == null) return null;
         var rows = await Listings([id], true, true, token);
-        return Project(job, rows[id], now);
+        var personal = await Owned(owner).Where(u => u.JobId == id).Select(u => new PersonalState(
+            u.IsSaved, u.IsIgnored, u.Application == null ? ApplicationStatus.NotApplied : u.Application.Status,
+            u.Application != null)).SingleOrDefaultAsync(token);
+        return Project(job, rows[id], now, personal ?? new(false, false, ApplicationStatus.NotApplied, false));
     }
 
     private IQueryable<Job> Candidates(ExplorerQuery q)
@@ -125,12 +132,13 @@ internal sealed class JobExplorer(JobPilotDbContext db, JobLifecycle lifecycle, 
         return jobs;
     }
 
-    public async Task<JobPage> Browse(ExplorerQuery query, CancellationToken token)
+    public async Task<JobPage> Browse(string owner, ExplorerQuery query, bool includeIgnored, CancellationToken token)
     {
         var now = clock.GetUtcNow();
         await using var snapshot = await Snapshot(token);
         var matches = new List<Match>();
         var jobs = Candidates(query);
+        if (!includeIgnored) jobs = jobs.Where(j => !db.UserJobs.Any(u => u.UserId == owner && u.JobId == j.Id && u.IsIgnored));
         var unicode = query.Phrase != null && !query.Phrase.All(char.IsAscii);
         var rank = query.Sort == "relevance" && query.Phrase != null;
         Guid? cursor = null;
@@ -186,14 +194,30 @@ internal sealed class JobExplorer(JobPilotDbContext db, JobLifecycle lifecycle, 
         };
         var page = ordered.ThenByDescending(m => m.Latest).ThenBy(m => m.Id)
             .Skip((query.Page - 1) * query.Size).Take(query.Size).ToArray();
-        var ids = page.Select(m => m.Id).ToArray();
-        var data = await db.Jobs.AsNoTracking().Where(j => ids.Contains(j.Id)).Select(j => new Job
+        var items = await Load(owner, page.Select(m => m.Id).ToArray(), now, page.ToDictionary(m => m.Id, m => m.State), token);
+        return new(page.Select(m => items[m.Id]).ToArray(), pagination);
+    }
+
+    public Task<Dictionary<Guid, JobItem>> Summaries(string owner, Guid[] ids, DateTimeOffset now, CancellationToken token) =>
+        Load(owner, ids, now, null, token);
+
+    private async Task<Dictionary<Guid, JobItem>> Load(string owner, Guid[] ids, DateTimeOffset now,
+        Dictionary<Guid, Availability>? states, CancellationToken token)
+    {
+        var data = await (from j in db.Jobs.AsNoTracking()
+            join mine in Owned(owner) on j.Id equals mine.JobId into matches
+            from u in matches.DefaultIfEmpty()
+            where ids.Contains(j.Id)
+            select new { Personal = new PersonalState(u != null && u.IsSaved, u != null && u.IsIgnored,
+                u == null || u.Application == null ? ApplicationStatus.NotApplied : u.Application.Status,
+                u != null && u.Application != null), Job = new Job
         {
             Id = j.Id, Title = j.Title, CompanyName = j.CompanyName, Location = j.Location,
             EmploymentType = j.EmploymentType, WorkArrangement = j.WorkArrangement, SalaryMin = j.SalaryMin,
             SalaryMax = j.SalaryMax, FirstDiscoveredAt = j.FirstDiscoveredAt, NormalizedTitle = "", NormalizedCompanyName = ""
-        }).ToDictionaryAsync(j => j.Id, token);
+        }}).ToArrayAsync(token);
         var evidence = await Listings(ids, true, true, token);
-        return new(page.Select(m => Project(data[m.Id], evidence[m.Id], now, m.State).Job).ToArray(), pagination);
+        return data.ToDictionary(x => x.Job.Id, x => Project(x.Job, evidence[x.Job.Id], now,
+            x.Personal, states?[x.Job.Id]).Job);
     }
 }

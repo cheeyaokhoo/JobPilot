@@ -46,7 +46,11 @@ builder.Services.AddOpenApi(options =>
                 Description = "HTTP-only ASP.NET Core Identity application cookie (JobPilot.Auth). Obtain the CSRF request token from GET /api/v1/security/csrf-token."
             }
         };
-        foreach (var path in document.Paths.Where(p => p.Key.StartsWith("/api/v1/jobs", StringComparison.Ordinal)))
+        foreach (var path in document.Paths.Where(p => p.Key.StartsWith("/api/v1/jobs", StringComparison.Ordinal)
+            || p.Key.StartsWith("/api/v1/my-jobs", StringComparison.Ordinal)
+            || p.Key.StartsWith("/api/v1/matching/", StringComparison.Ordinal)
+            || p.Key.StartsWith("/api/v1/commute/", StringComparison.Ordinal)
+            || p.Key.StartsWith("/api/v1/recommendations", StringComparison.Ordinal)))
         {
             if (path.Value.Operations == null) continue;
             foreach (var operation in path.Value.Operations.Values)
@@ -344,7 +348,35 @@ app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors("Frontend");
 app.UseRateLimiter();
+app.Use(async (context, next) =>
+{
+    // Cookie renewal may replace cache headers. Register first so this runs last.
+    if (context.Request.Path.StartsWithSegments("/api/v1/commute") ||
+        context.Request.Path.StartsWithSegments("/api/v1/matching") ||
+        context.Request.Path.StartsWithSegments("/api/v1/recommendations"))
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers.CacheControl = "private, no-store";
+            return Task.CompletedTask;
+        });
+    await next();
+});
 app.UseAuthentication();
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api/v1/jobs") || context.Request.Path.StartsWithSegments("/api/v1/my-jobs"))
+        context.Response.Headers.CacheControl = "private, no-store";
+    try
+    {
+        await next();
+    }
+    catch (BadHttpRequestException ex) when (ex.StatusCode == 400 && !context.Response.HasStarted &&
+        (context.Request.Path.StartsWithSegments("/api/v1/commute") || context.Request.Path.StartsWithSegments("/api/v1/my-jobs") || context.Request.Path.StartsWithSegments("/api/v1/recommendations")))
+    {
+        await Results.ValidationProblem(new Dictionary<string, string[]>
+            { ["request"] = ["Invalid request body or query parameters."] }).ExecuteAsync(context);
+    }
+});
 app.UseAuthorization();
 app.Use(async (context, next) =>
 {
@@ -371,6 +403,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapExplorer();
+app.MapPersonalJobs();
+app.MapMatching();
+app.MapCommute();
 var platform = app.MapGroup("/api/v1").WithTags("Platform");
 var searchProfile = app.MapGroup("/api/v1/search-profile").WithTags("Search Profile").RequireAuthorization();
 searchProfile.MapGet("", async (System.Security.Claims.ClaimsPrincipal principal, UserManager<ApplicationUser> users, SearchProfileStore store, CancellationToken cancellationToken) =>

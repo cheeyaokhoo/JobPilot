@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import Alert from '../components/Alert'
 import Button from '../components/Button'
 import FormField from '../components/FormField'
@@ -94,7 +94,7 @@ export default function GenerateInvitationDialog({
   // While the one-time code is on screen, ask the browser to confirm a reload or
   // tab close so the code is not lost by accident.
   const showingCode = created !== null
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!showingCode) return
     function onBeforeUnload(event: BeforeUnloadEvent) {
       event.preventDefault()

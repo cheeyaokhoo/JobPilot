@@ -2,10 +2,33 @@ import { describe, expect, it, vi } from 'vitest'
 import { csrf, json, mockFetch, noContent, problem } from '../test/fetchMock'
 import { ApiError, apiRequest, clearCsrfToken, setUnauthorizedHandler } from './api'
 import { register } from './auth'
+import { deferred } from '../test/personalFixtures'
 
 const antiforgeryFailure = () => problem(400, { title: 'Invalid anti-forgery token' })
 
 describe('api client', () => {
+  it('does not replay old mutations or expire a new session on delayed responses', async () => {
+    const late = deferred()
+    const expired = deferred()
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+    const api = mockFetch({
+      'GET /api/v1/security/csrf-token': csrf('old'),
+      'PUT /api/v1/my-jobs/a/notes': () => late.promise,
+      'GET /api/v1/my-jobs': () => expired.promise,
+    })
+    const write = apiRequest('/api/v1/my-jobs/a/notes', { method: 'PUT' })
+    const read = apiRequest('/api/v1/my-jobs')
+    await vi.waitFor(() => expect(api.callsTo('PUT', '/api/v1/my-jobs/a/notes')).toHaveLength(1))
+    clearCsrfToken()
+    late.resolve(antiforgeryFailure())
+    expired.resolve(problem(401, {}))
+    await expect(write).rejects.toMatchObject({ status: 400 })
+    await expect(read).rejects.toMatchObject({ status: 401 })
+    expect(handler).not.toHaveBeenCalled()
+    expect(api.callsTo('PUT', '/api/v1/my-jobs/a/notes')).toHaveLength(1)
+  })
+
   it('sends GET requests with credentials and without a CSRF header', async () => {
     const mock = mockFetch({ 'GET /api/v1/auth/me': () => json(200, { id: '1', email: 'a@b.test', roles: [] }) })
 
