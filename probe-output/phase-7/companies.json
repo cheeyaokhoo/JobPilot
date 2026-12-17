@@ -1,0 +1,49 @@
+{
+  "asOf": "2026-12-16",
+  "companies": [
+    {
+      "slug": "kpj-healthcare",
+      "name": "KPJ Healthcare",
+      "region": "Kuala Lumpur, Malaysia",
+      "category": "Malaysian listed company with substantial public information",
+      "queries": [
+        {"purpose": "identity", "query": "\"KPJ Healthcare\" Malaysia official website company profile annual report", "oriQuestion": "Who is this company and what is its official identity in Malaysia?"},
+        {"purpose": "reviews", "query": "\"KPJ Healthcare\" employee reviews Malaysia JobStreet Glassdoor Indeed", "oriQuestion": "What do employees say about working at this company in Malaysia?"},
+        {"purpose": "news", "query": "\"KPJ Healthcare\" Malaysia news 2026", "oriQuestion": "What recent news or business developments involve this company in Malaysia?"}
+      ]
+    },
+    {
+      "slug": "stampede-solution",
+      "name": "Stampede Solution",
+      "region": "Kuala Lumpur, Malaysia",
+      "category": "Established Malaysian software or technology company",
+      "queries": [
+        {"purpose": "identity", "query": "\"Stampede Solution\" Malaysia official website company profile", "oriQuestion": "Who is this company and what is its official identity in Malaysia?"},
+        {"purpose": "reviews", "query": "\"Stampede Solution\" employee reviews Malaysia JobStreet Glassdoor Indeed", "oriQuestion": "What do employees say about working at this company in Malaysia?"},
+        {"purpose": "news", "query": "\"Stampede Solution\" Malaysia news 2026", "oriQuestion": "What recent news or business developments involve this company in Malaysia?"}
+      ]
+    },
+    {
+      "slug": "social-multiway",
+      "name": "Social Multiway Sdn Bhd",
+      "region": "Kuala Lumpur, Malaysia",
+      "category": "Small or medium-sized private Malaysian company",
+      "queries": [
+        {"purpose": "identity", "query": "\"Social Multiway Sdn Bhd\" Malaysia company profile official website", "oriQuestion": "Who is this company and what is its official identity in Malaysia?"},
+        {"purpose": "reviews", "query": "\"Social Multiway\" employee reviews Malaysia JobStreet Glassdoor Indeed", "oriQuestion": "What do employees say about working at this company in Malaysia?"},
+        {"purpose": "news", "query": "\"Social Multiway\" Malaysia news 2026", "oriQuestion": "What recent news or business developments involve this company in Malaysia?"}
+      ]
+    },
+    {
+      "slug": "doit",
+      "name": "Doit",
+      "region": "Petaling Jaya, Selangor, Malaysia",
+      "category": "Company with sparse information or an ambiguous company name",
+      "queries": [
+        {"purpose": "identity", "query": "\"Doit\" Malaysia Bjak company profile official website", "oriQuestion": "Who is this company and what is its official identity in Malaysia?"},
+        {"purpose": "reviews", "query": "\"Doit\" Malaysia employee reviews JobStreet Glassdoor Indeed Bjak", "oriQuestion": "What do employees say about working at this company in Malaysia?"},
+        {"purpose": "news", "query": "\"Doit\" Malaysia news 2026 Bjak", "oriQuestion": "What recent news or business developments involve this company in Malaysia?"}
+      ]
+    }
+  ]
+}

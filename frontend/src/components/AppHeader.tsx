@@ -36,17 +36,17 @@ export default function AppHeader() {
           <div className="flex items-center gap-4">
             <p className="text-sm font-semibold tracking-wide text-indigo-700">JOBPILOT</p>
             <nav aria-label="Main" className="flex flex-wrap items-center gap-1">
-              <NavLink to="/" end className={navLinkClass}>
-                Home
+              <NavLink to="/daily-digest" className={navLinkClass}>
+                Daily Digest
               </NavLink>
               <NavLink to="/jobs" className={navLinkClass}>
-                Jobs
+                Job Explorer
               </NavLink>
               <NavLink to="/recommendations" className={navLinkClass}>
                 Recommendations
               </NavLink>
               <NavLink to="/my-jobs" className={navLinkClass}>
-                My jobs
+                My Jobs
               </NavLink>
               <NavLink to="/search-profile" className={navLinkClass}>
                 Search profile

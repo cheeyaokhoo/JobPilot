@@ -227,6 +227,7 @@ public sealed partial class JobDiscoveryRepository(JobPilotDbContext db, JobLife
         await db.SaveChangesAsync(cancellationToken);
         await RecalculateJobStatusAsync(job, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await Companies.CompanyIdentity.Associate(db, job, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return existingListing ? PersistOutcome.Updated : crossSourceDuplicate ? PersistOutcome.Duplicate : PersistOutcome.Created;
     }

@@ -29,6 +29,8 @@ interface CommuteInformationProps {
   availability: Availability
   /** Operational state from the job or recommendation response; undefined when not known. */
   serverState: CommuteJobState | undefined
+  /** Daily Digest context: the calculation is requested for this job of that edition. */
+  digestId?: string
 }
 
 /**
@@ -36,7 +38,7 @@ interface CommuteInformationProps {
  * Calculation is a paid, single-job operation that only starts from the button.
  * Measurements appear only from this page's own POST result and are never saved.
  */
-export default function CommuteInformation({ jobId, jobTitle, companyName, availability, serverState }: CommuteInformationProps) {
+export default function CommuteInformation({ jobId, jobTitle, companyName, availability, serverState, digestId }: CommuteInformationProps) {
   const scope = useCommuteScope()
   const provider = useRoutePreviewProvider()
   const [preview, setPreview] = useState<PreviewSession | null>(null)
@@ -184,7 +186,7 @@ export default function CommuteInformation({ jobId, jobTitle, companyName, avail
               <Button
                 size="sm"
                 variant={estimate ? 'secondary' : 'primary'}
-                onClick={() => scope.calculate({ mode: 'Single', jobId })}
+                onClick={() => scope.calculate(digestId ? { mode: 'Digest', digestId, jobId } : { mode: 'Single', jobId })}
                 disabled={scope.busy || otherRunning || view.state === 'Pending'}
               >
                 {recalc ? 'Recalculate commute' : 'Calculate commute'}

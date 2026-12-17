@@ -28,7 +28,7 @@ const STATUS_CONTENT: Record<ProfileStatus, { badge: string; badgeClass: string;
   },
 }
 
-/** Lightweight HomePage card: shows only the profile status and a link to the Search Profile page. */
+/** Lightweight Daily Digest card: shows only the profile status and a link to the Search Profile page. */
 export default function SearchProfileStatusCard() {
   const [state, setState] = useState<LoadState<ProfileStatus>>({ status: 'loading' })
   const [reloadToken, setReloadToken] = useState(0)

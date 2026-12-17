@@ -2,6 +2,7 @@ namespace JobPilot.Domain.Jobs;
 
 public sealed class Job
 {
+    public Companies.JobCompany? CompanyLink { get; set; }
     public Guid Id { get; set; }
     public required string Title { get; set; }
     public required string NormalizedTitle { get; set; }

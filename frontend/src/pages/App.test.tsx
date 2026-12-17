@@ -3,12 +3,13 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../services/api'
 import { csrf, currentUser, json, mockFetch, never, noContent, problem } from '../test/fetchMock'
+import { digestLanding } from '../test/digestFixtures'
 import App from './App'
 
 const unauthorized = () => problem(401, { title: 'Unauthorized' })
 const me = () => json(200, currentUser)
-// The Home page loads the Search Profile status card; these tests do not exercise it.
-const profileStatus = { 'GET /api/v1/search-profile': never }
+// Signed-in users land on the Daily Digest; these tests leave its requests pending.
+const profileStatus = digestLanding
 
 function renderAt(path: string) {
   return render(
@@ -32,7 +33,7 @@ describe('authentication state and routing', () => {
 
     expect(screen.getByRole('status').textContent).toContain('Checking your session')
     expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull()
-    expect(screen.queryByRole('heading', { name: "You're signed in" })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Daily Digest', level: 1 })).toBeNull()
   })
 
   it('redirects unauthenticated users from protected pages to Login', async () => {
@@ -58,7 +59,7 @@ describe('authentication state and routing', () => {
 
     renderAt('/')
 
-    expect(await screen.findByRole('heading', { name: "You're signed in" })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Daily Digest', level: 1 })).toBeTruthy()
     expect(screen.getByText(currentUser.email)).toBeTruthy()
   })
 
@@ -67,7 +68,7 @@ describe('authentication state and routing', () => {
 
     renderAt('/login')
 
-    expect(await screen.findByRole('heading', { name: "You're signed in" })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Daily Digest', level: 1 })).toBeTruthy()
   })
 
   it('treats an unreachable server as signed out instead of hanging', async () => {
@@ -81,7 +82,7 @@ describe('authentication state and routing', () => {
   it('signs out locally and asks to sign in again when an authenticated request returns 401', async () => {
     mockFetch({ 'GET /api/v1/auth/me': [me, unauthorized], ...profileStatus })
     renderAt('/')
-    await screen.findByRole('heading', { name: "You're signed in" })
+    await screen.findByRole('heading', { name: 'Daily Digest', level: 1 })
 
     await act(async () => {
       await apiRequest('/api/v1/auth/me').catch(() => undefined)
@@ -193,7 +194,7 @@ describe('login', () => {
     fillLogin('  person@example.test ', 'Secret!1')
     expect(screen.getByRole('button', { name: 'Signing in…' })).toHaveProperty('disabled', true)
 
-    expect(await screen.findByRole('heading', { name: "You're signed in" })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Daily Digest', level: 1 })).toBeTruthy()
     expect(mock.callsTo('POST', '/api/v1/auth/login')[0].body).toEqual({
       email: 'person@example.test',
       password: 'Secret!1',
@@ -214,7 +215,7 @@ describe('logout', () => {
     renderAt('/login')
     await screen.findByRole('heading', { name: 'Sign in' })
     fillLogin('person@example.test', 'Secret!1')
-    await screen.findByRole('heading', { name: "You're signed in" })
+    await screen.findByRole('heading', { name: 'Daily Digest', level: 1 })
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
 
@@ -234,7 +235,7 @@ describe('logout', () => {
       'POST /api/v1/auth/logout': unauthorized,
     })
     renderAt('/')
-    await screen.findByRole('heading', { name: "You're signed in" })
+    await screen.findByRole('heading', { name: 'Daily Digest', level: 1 })
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
 
@@ -249,12 +250,12 @@ describe('logout', () => {
       'POST /api/v1/auth/logout': () => problem(500, { title: 'Server error' }),
     })
     renderAt('/')
-    await screen.findByRole('heading', { name: "You're signed in" })
+    await screen.findByRole('heading', { name: 'Daily Digest', level: 1 })
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
 
     expect((await screen.findByRole('alert')).textContent).toBe('Sign-out failed. Please try again.')
-    expect(screen.getByRole('heading', { name: "You're signed in" })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Daily Digest', level: 1 })).toBeTruthy()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sign out' })).toHaveProperty('disabled', false))
   })
 })

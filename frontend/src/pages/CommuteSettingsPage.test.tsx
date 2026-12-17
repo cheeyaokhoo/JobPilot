@@ -42,7 +42,7 @@ afterEach(() => {
 describe('Commute settings', () => {
   it('is reached from the signed-in user area and loads the saved settings', async () => {
     routes({ [C_SETTINGS]: () => json(200, commuteSettings({ departureTime: '07:30' })), 'GET /api/v1/search-profile': never })
-    renderAt('/')
+    renderAt('/search-profile')
     fireEvent.click(await screen.findByRole('link', { name: 'Commute settings' }))
     expect(await screen.findByRole('heading', { name: 'Commute settings', level: 1 })).toBeTruthy()
     expect(((await addressInput()) as HTMLInputElement).value).toBe(ORIGIN)
@@ -214,13 +214,13 @@ describe('Commute settings', () => {
     const router = renderAt('/commute-settings')
     fireEvent.change(await addressInput(), { target: { value: 'Another place, Kuala Lumpur' } })
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
-    fireEvent.click(screen.getByRole('link', { name: 'Jobs' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Job Explorer' }))
     expect(confirm).toHaveBeenCalledWith('You have unsaved commute settings. Leave this page and discard them?')
     expect(router.state.location.pathname).toBe('/commute-settings')
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
-    fireEvent.click(screen.getByRole('link', { name: 'Jobs' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Job Explorer' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/jobs'))
     expect(confirm).toHaveBeenCalledTimes(1)
   })

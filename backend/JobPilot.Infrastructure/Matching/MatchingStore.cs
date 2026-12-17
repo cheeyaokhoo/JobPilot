@@ -3,6 +3,7 @@ using System.Data;
 using JobPilot.Application.Discovery;
 using JobPilot.Application.Explorer;
 using JobPilot.Application.Matching;
+using JobPilot.Application.SearchProfiles;
 using JobPilot.Domain.Matching;
 using JobPilot.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -16,19 +17,30 @@ public sealed record Recommendation(JobItem Job, double MatchScore, double Ranki
     DateTime EvaluatedAt, DateTime ExpiresAt, string Freshness, string Commute = "NotCalculated");
 public sealed record RecommendationPage(Recommendation[] Items, Pagination Pagination);
 
-public sealed class MatchingStore(JobPilotDbContext db, IJobExplorer explorer, MatchingOptions options,
+public sealed partial class MatchingStore(JobPilotDbContext db, IJobExplorer explorer, MatchingOptions options,
     TimeProvider clock, SemanticClient client, MatchingBudget budget, ILogger<MatchingStore> log)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> Snapshot(CancellationToken ct) =>
         db.Database.BeginTransactionAsync(db.Database.IsSqlite() ? IsolationLevel.Serializable : IsolationLevel.RepeatableRead, ct);
 
-    public async Task<Preferences?> Profile(string owner, CancellationToken ct)
+    public async Task<Preferences?> Profile(string owner, CancellationToken ct, bool validate = false)
     {
         var p = await db.SearchProfiles.AsNoTracking().AsSplitQuery().Include(x => x.Keywords).Include(x => x.Skills)
             .Include(x => x.Locations).Include(x => x.EmploymentTypes).Include(x => x.WorkArrangements)
             .SingleOrDefaultAsync(x => x.UserId == owner && x.IsEnabled, ct);
-        return p == null ? null : Preferences.From(p);
+        if (p == null) return null;
+        if (validate)
+        {
+            var request = new SearchProfileRequest(p.IsEnabled,
+                new(p.MinimumSalary, p.MaximumSalary, p.SalaryCurrency, p.SalaryPeriod,
+                    p.EmploymentTypes.Select(x => x.Type).ToArray(), p.WorkArrangements.Select(x => x.Type).ToArray()),
+                p.Keywords.Select(x => new SearchKeywordRequest(x.Keyword, x.Type)).ToArray(),
+                p.Locations.Select(x => new SearchLocationRequest(x.CountryCode, x.State, x.City)).ToArray(),
+                new(p.HighestEducation, p.FieldOfStudy, p.YearsOfExperience, p.Skills.Select(x => x.SkillName).ToArray()));
+            if (SearchProfileApi.ValidateSearchProfile(request).Count > 0) return null;
+        }
+        return Preferences.From(p);
     }
 
     private async Task<List<Candidate>> Candidates(string owner, Preferences p, Guid[]? ids, CancellationToken ct)
@@ -96,7 +108,7 @@ public sealed class MatchingStore(JobPilotDbContext db, IJobExplorer explorer, M
     private sealed record Pending(Guid JobId, string Reference, SemanticInput Data);
 
     private async Task<string?> Analyze(MatchingRun run, List<Pending> pending,
-        Dictionary<Guid, Analysis> results, CancellationToken ct)
+        Dictionary<Guid, Analysis> results, CancellationToken ct, Guid? preferenceVersion = null)
     {
         string? error = null;
         if (pending.Count > 0 && !client.Available) return "Unavailable";
@@ -109,6 +121,9 @@ public sealed class MatchingStore(JobPilotDbContext db, IJobExplorer explorer, M
                 var profile = await Profile(run.UserId!, ct);
                 if (profile == null || Policy.Hash(profile) != run.ProfileFingerprint)
                     throw new InvalidOperationException("Profile changed");
+                if (preferenceVersion.HasValue && !await db.DigestPreferences.AnyAsync(x =>
+                    x.UserId == run.UserId && x.Enabled && x.Version == preferenceVersion.Value, ct))
+                    return "SettingsChanged";
                 var n = await budget.Reserve(db, run, batch.Length, attempt > 0, ct);
                 if (n == 0) return "BudgetExhausted";
                 if (n < batch.Length) error = "BudgetExhausted";
@@ -128,6 +143,30 @@ public sealed class MatchingStore(JobPilotDbContext db, IJobExplorer explorer, M
             }
         }
         return error;
+    }
+
+    private void Shortlist(IEnumerable<Ranked> ordered, Preferences p, Dictionary<Guid, JobMatchResult> old,
+        MatchingRun run, Dictionary<Guid, Analysis> semantic, Dictionary<Guid, string> keys, List<Pending> pending, int limit)
+    {
+        int shortlisted = 0;
+        if (options.Enabled)
+            foreach (var item in ordered)
+            {
+                var c = item.Candidate;
+                var input = SemanticInput.Prepare(p, c, out var reason);
+                if (reason != null) log.LogDebug("Matching input preparation: {Reason}", reason);
+                if (input == null) continue;
+                shortlisted++;
+                var key = keys[c.Job.Id] = input.Key(options);
+                if (old.TryGetValue(c.Job.Id, out var previous) && previous.SemanticFingerprint == key &&
+                    previous.ExpiresAt > Now && previous.AnalysisJson != null)
+                {
+                    semantic[c.Job.Id] = JsonSerializer.Deserialize<Analysis>(previous.AnalysisJson)!;
+                    run.CacheHitCount++;
+                }
+                else if (shortlisted <= limit)
+                    pending.Add(new(c.Job.Id, Guid.NewGuid().ToString("N"), input));
+            }
     }
 
     public async Task Execute(Guid id, CancellationToken ct)
@@ -155,25 +194,7 @@ public sealed class MatchingStore(JobPilotDbContext db, IJobExplorer explorer, M
         Dictionary<Guid, Analysis> semantic = [];
         Dictionary<Guid, string> keys = [];
         List<Pending> pending = [];
-        int shortlisted = 0;
-        if (options.Enabled)
-            foreach (var item in Rank(preliminary))
-            {
-                var c = item.Candidate;
-                var input = SemanticInput.Prepare(p, c, out var reason);
-                if (reason != null) log.LogDebug("Matching input preparation: {Reason}", reason);
-                if (input == null) continue;
-                shortlisted++;
-                var key = keys[c.Job.Id] = input.Key(options);
-                if (old.TryGetValue(c.Job.Id, out var previous) && previous.SemanticFingerprint == key &&
-                    previous.ExpiresAt > Now && previous.AnalysisJson != null)
-                {
-                    semantic[c.Job.Id] = JsonSerializer.Deserialize<Analysis>(previous.AnalysisJson)!;
-                    run.CacheHitCount++;
-                }
-                else if (shortlisted <= options.Shortlist)
-                    pending.Add(new(c.Job.Id, Guid.NewGuid().ToString("N"), input));
-            }
+        Shortlist(Rank(preliminary), p, old, run, semantic, keys, pending, options.Shortlist);
         await db.SaveChangesAsync(ct);
         var error = await Analyze(run, pending, semantic, ct);
         // Publish the complete set and its terminal status together, after all external calls.

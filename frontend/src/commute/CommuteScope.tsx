@@ -300,8 +300,9 @@ export function CommuteScope({ children, loadSettings = false, recover = false }
       if (busyRef.current) return
       setBusyState(true)
       const mine = token.current
-      const mode = input.mode
-      const jobId = input.mode === 'Single' ? input.jobId : null
+      // A one-job Digest run is shown like a single-job calculation.
+      const jobId = input.mode === 'Single' ? input.jobId : input.mode === 'Digest' ? (input.jobId ?? null) : null
+      const mode: CommuteRunInput['mode'] = input.mode === 'Digest' && jobId ? 'Single' : input.mode
       const fail = (error: Exclude<CommuteStartError, 'session'>) => {
         if (mine !== token.current) return
         setOperation({ phase: 'failed', mode, jobId, error })

@@ -15,7 +15,7 @@ public sealed record SettingsInput(string Address, string Kind = "Address", stri
 }
 public sealed record Settings(string Address, string Kind, string DepartureTime, string TransportMode, bool IsEnabled, Guid Version);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record RunInput(string Mode, Guid? JobId = null);
+public sealed record RunInput(string Mode, Guid? JobId = null, Guid? DigestId = null);
 public sealed record Progress(Guid Id, string Status, int Total, int Processed, DateTime RequestedAt, DateTime? CompletedAt);
 public sealed record Estimate(int Seconds, int Meters, DateTime DepartureUtc, DateTime CalculatedUtc,
     string Traffic, string Attribution = "Google Maps", string Freshness = "ResponseOnly");

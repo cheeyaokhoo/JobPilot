@@ -71,8 +71,20 @@ public sealed class Commutes(JobPilotDbContext db, IDataProtectionProvider prote
         });
     }
 
-    public async Task<Guid[]> Select(string owner, Guid? id, CancellationToken ct)
+    public Task<bool> OwnsDigest(string owner, Guid id, CancellationToken ct) =>
+        db.DailyDigests.AnyAsync(x => x.Id == id && x.UserId == owner, ct);
+
+    public async Task<Guid[]> Select(string owner, Guid? id, CancellationToken ct, Guid? digestId = null)
     {
+        if (digestId.HasValue)
+        {
+            var ids = await db.DailyDigests.Where(x => x.UserId == owner && x.Id == digestId)
+                .SelectMany(x => x.Items).Where(i => id == null || i.JobId == id)
+                .OrderBy(i => i.Rank).Select(i => i.JobId).Take(20).ToArrayAsync(ct);
+            var current = await explorer.Summaries(owner, ids, clock.GetUtcNow(), ct);
+            return ids.Where(i => current.TryGetValue(i, out var j) &&
+                j.Availability is Availability.Active or Availability.Candidate).ToArray();
+        }
         if (id is Guid key)
         {
             var rows = await explorer.Summaries(owner, [key], clock.GetUtcNow(), ct);
@@ -158,7 +170,7 @@ public sealed class Commutes(JobPilotDbContext db, IDataProtectionProvider prote
         try
         {
             var eligible = ticket.Mode == "Validate" ? [] : await Select(ticket.Owner,
-                ticket.Mode is "Single" or "Preview" ? ticket.Jobs.Single() : null, ct);
+                ticket.Mode is "Single" or "Preview" ? ticket.Jobs.Single() : null, ct, ticket.DigestId);
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
             if (!await db.UserCommuteSettings.AnyAsync(x => x.UserId == ticket.Owner && x.Version == ticket.Version && x.IsEnabled, ct))
                 throw new OperationCanceledException();

@@ -73,7 +73,8 @@ internal sealed class JobExplorer(JobPilotDbContext db, JobLifecycle lifecycle, 
             j.WorkArrangement ?? JobWorkArrangement.Unknown, Pay(rows, j.SalaryMin != null || j.SalaryMax != null, now),
             state ?? JobLifecycle.Rollup(listings.Select(l => l.Availability)),
             rows.Max(r => r.Listing.SourcePublishedAt)?.UtcDateTime, j.FirstDiscoveredAt.UtcDateTime,
-            rows.Max(r => r.Listing.LastVerifiedAt)?.UtcDateTime, rows.Select(r => r.Code).Distinct().ToArray(), link != null, personal);
+            rows.Max(r => r.Listing.LastVerifiedAt)?.UtcDateTime, rows.Select(r => r.Code).Distinct().ToArray(), link != null, personal,
+            j.CompanyLink?.CompanyId, j.CompanyLink?.Company.Report?.PublishedAt);
         return new(item, j.Description?.Replace('<', '＜').Replace('>', '＞'), listings, link);
     }
 
@@ -86,7 +87,7 @@ internal sealed class JobExplorer(JobPilotDbContext db, JobLifecycle lifecycle, 
     {
         var now = clock.GetUtcNow();
         await using var snapshot = await Snapshot(token);
-        var job = await db.Jobs.AsNoTracking().SingleOrDefaultAsync(j => j.Id == id, token);
+        var job = await db.Jobs.AsNoTracking().Include(x => x.CompanyLink!.Company.Report).SingleOrDefaultAsync(j => j.Id == id, token);
         if (job == null) return null;
         var rows = await Listings([id], true, true, token);
         var personal = await Owned(owner).Where(u => u.JobId == id).Select(u => new PersonalState(
@@ -98,6 +99,7 @@ internal sealed class JobExplorer(JobPilotDbContext db, JobLifecycle lifecycle, 
     private IQueryable<Job> Candidates(ExplorerQuery q)
     {
         var jobs = db.Jobs.AsNoTracking();
+        if (q.CompanyId is Guid companyId) jobs = jobs.Where(j => j.CompanyLink!.CompanyId == companyId);
         if (q.Phrase is { } phrase && phrase.All(char.IsAscii))
         {
             var term = phrase.ToLowerInvariant();
@@ -208,7 +210,8 @@ internal sealed class JobExplorer(JobPilotDbContext db, JobLifecycle lifecycle, 
             join mine in Owned(owner) on j.Id equals mine.JobId into matches
             from u in matches.DefaultIfEmpty()
             where ids.Contains(j.Id)
-            select new { Personal = new PersonalState(u != null && u.IsSaved, u != null && u.IsIgnored,
+            select new { CompanyId = (Guid?)j.CompanyLink!.CompanyId, Published = (DateTime?)j.CompanyLink.Company.Report!.PublishedAt,
+                Personal = new PersonalState(u != null && u.IsSaved, u != null && u.IsIgnored,
                 u == null || u.Application == null ? ApplicationStatus.NotApplied : u.Application.Status,
                 u != null && u.Application != null), Job = new Job
         {
@@ -218,6 +221,6 @@ internal sealed class JobExplorer(JobPilotDbContext db, JobLifecycle lifecycle, 
         }}).ToArrayAsync(token);
         var evidence = await Listings(ids, true, true, token);
         return data.ToDictionary(x => x.Job.Id, x => Project(x.Job, evidence[x.Job.Id], now,
-            x.Personal, states?[x.Job.Id]).Job);
+            x.Personal, states?[x.Job.Id]).Job with { CompanyId = x.CompanyId, CompanyReportAt = x.Published });
     }
 }

@@ -24,7 +24,14 @@ export interface CommuteSettings extends CommuteSettingsInput {
 }
 
 /** POST /commute/runs body: exactly one of these. Never job arrays or user IDs. */
-export type CommuteRunInput = { mode: 'Single'; jobId: string } | { mode: 'Recommendations' }
+export type CommuteRunInput =
+  | { mode: 'Single'; jobId: string }
+  | { mode: 'Recommendations' }
+  /**
+   * Phase 8B: the server selects eligible jobs of the owner's published edition in rank
+   * order (at most 20), or only `jobId` when it is given and belongs to that edition.
+   */
+  | { mode: 'Digest'; digestId: string; jobId?: string }
 
 export type CommuteRunStatus = 'Queued' | 'Running' | 'Succeeded' | 'Partial' | 'Failed' | 'Cancelled' | 'Interrupted'
 export const ACTIVE_COMMUTE_STATUSES: readonly CommuteRunStatus[] = ['Queued', 'Running']

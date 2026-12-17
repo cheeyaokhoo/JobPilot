@@ -1,3 +1,4 @@
+import { CompanyLink } from '../../company/navigation'
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router-dom'
 import Alert from '../../components/Alert'
@@ -15,7 +16,7 @@ import { ApiError } from '../../services/api'
 import { getJob } from '../../services/jobs'
 import { getRecommendation } from '../../services/matching'
 import type { JobDetail } from '../../types/jobs'
-import type { Recommendation, ScoreDimension } from '../../types/matching'
+import type { MatchView, Recommendation, ScoreDimension } from '../../types/matching'
 import { describeRecommendationsError } from '../errors'
 import {
   dimensionLabel,
@@ -177,7 +178,7 @@ function DetailContent({
           {job.title}
         </h2>
         <div className="text-sm text-slate-700">
-          <p className="font-medium">{job.companyName}</p>
+          <CompanyLink companyId={job.companyId} companyName={job.companyName} reportAt={job.companyReportAt} />
           <p className="text-slate-500">{job.location ?? 'Location not stated'}</p>
           <p className="mt-1 text-slate-700">{salarySummary(job.salary)}</p>
         </div>
@@ -257,7 +258,8 @@ function DetailContent({
   )
 }
 
-function MatchSummary({ rec }: { rec: Recommendation }) {
+/** Score, grade and evidence coverage. Shared with the Daily Digest snapshot. */
+export function MatchSummary({ rec }: { rec: MatchView }) {
   const coverage = Math.round(rec.evidenceCoverage * 100)
   return (
     <section aria-labelledby="rec-match-heading" className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
@@ -272,11 +274,11 @@ function MatchSummary({ rec }: { rec: Recommendation }) {
             <span className="text-sm font-normal text-slate-500"> / 100</span>
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <GradeBadge grade={rec.matchGrade} />
+            {rec.matchGrade && <GradeBadge grade={rec.matchGrade} />}
             <ModeBadge mode={rec.analysisMode} />
           </div>
           <p className="mt-2 text-xs leading-5 text-slate-600">
-            {gradeLabel[rec.matchGrade]}: score {gradeRange[rec.matchGrade]}. The score estimates how well this job aligns with your
+            {rec.matchGrade && <>{gradeLabel[rec.matchGrade]}: score {gradeRange[rec.matchGrade]}. </>}The score estimates how well this job aligns with your
             Search Profile using the evidence available. It is not a chance of getting an interview or an offer.
           </p>
         </div>
@@ -300,7 +302,8 @@ function MatchSummary({ rec }: { rec: Recommendation }) {
   )
 }
 
-function Breakdown({ dimensions, mode }: { dimensions: ScoreDimension[]; mode: Recommendation['analysisMode'] }) {
+/** Weighted score dimensions. Shared with the Daily Digest snapshot. */
+export function Breakdown({ dimensions, mode }: { dimensions: ScoreDimension[]; mode: MatchView['analysisMode'] }) {
   return (
     <section aria-labelledby="rec-breakdown-heading">
       <h3 id="rec-breakdown-heading" className="text-sm font-semibold text-slate-900">
@@ -352,7 +355,8 @@ function Breakdown({ dimensions, mode }: { dimensions: ScoreDimension[]; mode: R
   )
 }
 
-function Analysis({ rec }: { rec: Recommendation }) {
+/** Skills evidence, strengths and concerns as plain text. Shared with the Daily Digest snapshot. */
+export function Analysis({ rec }: { rec: MatchView }) {
   const hybrid = rec.analysisMode === 'Hybrid'
   const heading = hybrid ? 'AI-assisted analysis' : 'Rule-based comparison'
   // The rule-based summary is often just this label; showing it again under the heading adds nothing.

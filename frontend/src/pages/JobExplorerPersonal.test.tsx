@@ -23,6 +23,8 @@ const LIST = 'GET /api/v1/jobs'
 const A = jobSummary()
 const B = jobSummary({ id: JOB_B, title: 'Data Analyst' })
 
+import { digestLanding } from '../test/digestFixtures'
+
 function routes(overrides: Record<string, Handler | Handler[]> = {}) {
   return mockFetch({
     'GET /api/v1/auth/me': () => json(200, currentUser),
@@ -238,6 +240,7 @@ describe('Private state across accounts', () => {
   it('drops the previous user’s personal state and security token after switching account', async () => {
     const other = { id: 'user-2', email: 'other@example.test', roles: ['User'] }
     const api = mockFetch({
+      ...digestLanding,
       'GET /api/v1/auth/me': [() => json(200, currentUser), () => json(200, other)],
       'GET /api/v1/jobs/filter-options': () => json(200, OPTIONS),
       'GET /api/v1/security/csrf-token': [csrf('token-a'), csrf('token-a'), csrf('token-b')],
@@ -255,7 +258,8 @@ describe('Private state across accounts', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'not-a-real-password-1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     await screen.findByText(other.email)
-    fireEvent.click(screen.getByRole('link', { name: 'Jobs' }))
+    expect(await screen.findByRole('heading', { name: 'Daily Digest', level: 1 })).toBeTruthy()
+    fireEvent.click(screen.getByRole('link', { name: 'Job Explorer' }))
 
     const fresh = await card('Backend Engineer')
     await waitFor(() => expect(api.callsTo('GET', '/api/v1/jobs')).toHaveLength(2))

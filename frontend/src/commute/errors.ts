@@ -32,7 +32,7 @@ export function classifyStartError(error: unknown): CommuteStartError {
 
 export const startErrorMessage: Record<Exclude<CommuteStartError, 'session'>, string> = {
   'origin-required': 'Set and enable your starting location in Commute settings to calculate commutes.',
-  'no-eligible': 'There are no eligible jobs to calculate. Only open or unverified jobs, and your current recommendations, can be calculated.',
+  'no-eligible': 'There are no eligible jobs to calculate. Only open or unverified jobs in this list can be calculated.',
   busy: 'Another commute calculation is already running, or your commute settings just changed. Wait for it to finish, then try again.',
   invalid: 'The commute request was not accepted. Reload the page and try again.',
   unavailable: 'Commute estimates are currently unavailable.',

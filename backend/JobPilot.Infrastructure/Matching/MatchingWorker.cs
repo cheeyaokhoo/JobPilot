@@ -15,6 +15,7 @@ public sealed record Admission(RunInfo? Run, string? Error);
 public sealed class MatchingWorker(IServiceScopeFactory scopes, MatchingOptions options, TimeProvider clock,
     ILogger<MatchingWorker> log) : BackgroundService
 {
+    private readonly SemaphoreSlim slots = new(options.Concurrency);
     private readonly SemaphoreSlim admission = new(1);
     private readonly Channel<Guid> queue = Channel.CreateBounded<Guid>(options.Capacity);
     private readonly ConcurrentDictionary<Guid, CancellationTokenSource> active = new();
@@ -65,6 +66,42 @@ public sealed class MatchingWorker(IServiceScopeFactory scopes, MatchingOptions 
         finally { admission.Release(); }
     }
 
+    // A digest never queues behind a manual run. Reserve a real MatchingRun for shared accounting.
+    internal async Task<string?> AnalyzeDigest(JobPilotDbContext db, MatchingRun run,
+        Func<Task<string?>> analyze, CancellationToken ct)
+    {
+        if (!await slots.WaitAsync(0, ct)) return "Busy";
+        try
+        {
+            await admission.WaitAsync(ct);
+            try
+            {
+                var since = run.RequestedAt.AddMinutes(-options.CooldownMinutes);
+                if (active.Count >= options.Capacity || await db.MatchingRuns.AnyAsync(x => x.UserId == run.UserId &&
+                    (x.CompletedAt == null || x.RequestedAt > since), ct)) return "Busy";
+                db.Add(run);
+                await db.SaveChangesAsync(ct);
+            }
+            finally { admission.Release(); }
+
+            var status = RunState.Interrupted;
+            try
+            {
+                var error = await analyze();
+                status = error == null ? RunState.Succeeded : RunState.PartialFailure;
+                return error;
+            }
+            finally
+            {
+                var now = clock.GetUtcNow().UtcDateTime;
+                await db.MatchingRuns.Where(x => x.Id == run.Id && x.CompletedAt == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, status).SetProperty(x => x.CompletedAt, now));
+                db.Entry(run).State = EntityState.Detached;
+            }
+        }
+        finally { slots.Release(); }
+    }
+
     public async Task<Admission> Cancel(string owner, Guid id, CancellationToken ct)
     {
         await admission.WaitAsync(ct);
@@ -92,7 +129,9 @@ public sealed class MatchingWorker(IServiceScopeFactory scopes, MatchingOptions 
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<MatchingStore>().Execute(id, signal.Token);
+                await slots.WaitAsync(signal.Token);
+                try { await scope.ServiceProvider.GetRequiredService<MatchingStore>().Execute(id, signal.Token); }
+                finally { slots.Release(); }
             }
             catch (Exception ex)
             {

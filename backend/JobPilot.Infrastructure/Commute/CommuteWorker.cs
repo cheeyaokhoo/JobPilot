@@ -9,7 +9,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace JobPilot.Infrastructure.Commute;
 
-public sealed record Ticket(Guid Id, string Owner, Guid Version, string Mode, Guid[] Jobs)
+public sealed record Ticket(Guid Id, string Owner, Guid Version, string Mode, Guid[] Jobs, Guid? DigestId = null)
 {
     public CancellationTokenSource Stop { get; } = new();
     public TaskCompletionSource<Completion> Reply { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -40,7 +40,7 @@ public sealed class CommuteWorker(IServiceScopeFactory scopes, TimeProvider cloc
         db.CommuteRuns.Where(x => x.CompletedAt == null).ExecuteUpdateAsync(s => s
             .SetProperty(x => x.Status, "Interrupted").SetProperty(x => x.CompletedAt, now), ct);
 
-    public async Task<Ticket?> Start(string owner, Guid version, string mode, Guid[] ids, CancellationToken ct)
+    public async Task<Ticket?> Start(string owner, Guid version, string mode, Guid[] ids, CancellationToken ct, Guid? digestId = null)
     {
         await Gate.WaitAsync(ct);
         try
@@ -55,7 +55,7 @@ public sealed class CommuteWorker(IServiceScopeFactory scopes, TimeProvider cloc
             var run = new CommuteRun { UserId = owner, Version = version, Total = ids.Length, RequestedAt = clock.GetUtcNow().UtcDateTime };
             db.Add(run);
             await db.SaveChangesAsync(ct);
-            var ticket = new Ticket(run.Id, owner, version, mode, ids);
+            var ticket = new Ticket(run.Id, owner, version, mode, ids, digestId);
             active[owner] = ticket;
             await queue.Writer.WriteAsync(ticket);
             return ticket;

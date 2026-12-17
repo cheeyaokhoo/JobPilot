@@ -65,16 +65,19 @@ internal static class CommuteEndpoints
 
     private static async Task<IResult> Start(RunInput? input, Commutes service, CommuteWorker worker, HttpRequest r, CancellationToken ct, bool preview = false)
     {
-        if (!preview && input != null && !(input.Mode == "Single" && input.JobId.HasValue && input.JobId != Guid.Empty ||
-            input.Mode == "Recommendations" && input.JobId == null)) return Invalid();
+        if (!preview && input != null && !(input.Mode == "Digest" && input.DigestId.HasValue &&
+            input.DigestId != Guid.Empty && input.JobId != Guid.Empty ||
+            input.DigestId == null && (input.Mode == "Single" && input.JobId.HasValue && input.JobId != Guid.Empty ||
+            input.Mode == "Recommendations" && input.JobId == null))) return Invalid();
         var owner = r.Owner();
+        if (input?.DigestId is Guid digestId && !await service.OwnsDigest(owner, digestId, ct)) return Results.NotFound();
         if (await service.Get(owner, ct) is not { IsEnabled: true } settings)
             return Results.Problem(statusCode: 409, title: "OriginRequired");
         if (preview && string.CompareOrdinal(settings.DepartureTime, "12:00") >= 0)
             return Results.Problem(statusCode: 409, title: "MorningRequired");
-        Guid[] ids = input == null ? [] : await service.Select(owner, input.JobId, ct);
+        Guid[] ids = input == null ? [] : await service.Select(owner, input.JobId, ct, input.DigestId);
         if (input != null && ids.Length == 0) return Results.Problem(statusCode: 409, title: "No eligible jobs");
-        var ticket = await worker.Start(owner, settings.Version, input?.Mode ?? "Validate", ids, ct);
+        var ticket = await worker.Start(owner, settings.Version, input?.Mode ?? "Validate", ids, ct, input?.DigestId);
         if (ticket == null) return Results.Problem(statusCode: 409, title: "Busy or settings changed");
         return Results.Ok(await ticket.Reply.Task.WaitAsync(ct));
     }

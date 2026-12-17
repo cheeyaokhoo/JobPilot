@@ -75,6 +75,26 @@ export interface Recommendation {
   commute?: CommuteJobState
 }
 
+/**
+ * What the match sections display: a current Recommendation, or a Daily Digest
+ * snapshot flattened (its score and grade may be null). Never computed in the browser.
+ */
+export interface MatchView {
+  matchScore: number | null
+  rankingScore: number | null
+  evidenceCoverage: number
+  matchGrade: MatchGrade | null
+  analysisMode: AnalysisMode
+  breakdown: ScoreDimension[]
+  matchedSkills: string[]
+  relatedSkills: string[]
+  missingSkills: string[]
+  unknownRequirements: string[]
+  strengths: string[]
+  concerns: string[]
+  summary: string
+}
+
 export interface RecommendationPage {
   items: Recommendation[]
   pagination: JobPagination

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { formatDateTime } from '../admin/format'
 import type { LoadState } from '../admin/loadState'
+import { Link, useLocation } from 'react-router-dom'
 import Alert from '../components/Alert'
+import { digestReturnTarget } from '../digest/navigation'
 import AppHeader from '../components/AppHeader'
 import Button from '../components/Button'
 import ToggleSwitch from '../components/ToggleSwitch'
@@ -37,6 +39,8 @@ const editorFor = (profile: SearchProfile | null): Editor => {
 }
 
 export default function SearchProfilePage() {
+  // Set only by Daily Digest links: a validated in-app way back.
+  const digestReturn = digestReturnTarget(useLocation().state)
   const [load, setLoad] = useState<LoadState<null>>({ status: 'loading' })
   const [reloadToken, setReloadToken] = useState(0)
   const [editor, setEditor] = useState<Editor>(() => editorFor(null))
@@ -163,6 +167,11 @@ export default function SearchProfilePage() {
 
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
         <div>
+          {digestReturn && (
+            <Link to={digestReturn} className="mb-3 inline-flex text-sm font-medium text-indigo-700 hover:text-indigo-900">
+              <span aria-hidden="true">←&nbsp;</span>Back to Daily Digest
+            </Link>
+          )}
           <h1 className="text-2xl font-semibold tracking-tight">Search profile</h1>
           <p className="mt-2 text-sm leading-6 text-slate-600">
             Tell JobPilot what you are looking for. A job must satisfy every section you fill in; within a section, any

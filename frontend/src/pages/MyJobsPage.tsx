@@ -1,3 +1,4 @@
+import { useCompanyReturnScroll } from '../company/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import Alert from '../components/Alert'
@@ -128,6 +129,8 @@ export default function MyJobsPage() {
   // A change can leave the current page past the end (e.g. the last row of the
   // last page was unsaved). Move to the new last page instead of showing nothing.
   const pagination = listRequest.state.status === 'success' ? listRequest.state.data.pagination : null
+  // Back from a company page returns to where the list was scrolled.
+  useCompanyReturnScroll(pagination !== null)
   useEffect(() => {
     if (pagination && pagination.totalItems > 0 && query.page > pagination.totalPages) {
       applyQuery({ ...query, page: pagination.totalPages }, true)

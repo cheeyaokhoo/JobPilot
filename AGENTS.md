@@ -11,6 +11,13 @@
 - Update documentation when confirmed architectural or API decisions change.
 - Work incrementally and implement only what the requested phase includes.
 
+## Disposable database isolation
+
+- Before integration, record the actual development database SHA-256, WAL state and integrity evidence. Repeat after testing. Stop immediately on unexpected changes or uncertain isolation.
+- For file-backed tests, use a new disposable directory and explicit process environment variables Database__Provider=Sqlite, ConnectionStrings__Default and JOBPILOT_EXPECTED_DISPOSABLE_DB (absolute path). Never rely on command-line quoting. Disable unrelated paid providers, discovery and schedulers explicitly.
+- Before startup resolve and inspect the effective absolute target, compare it with the intended disposable file, and abort for a mismatch, alias or actual development path. Confirm the connected main database again using PRAGMA database_list before exercising the API. A failed check ends the run.
+- Use synthetic identities and isolated mock transports. Stop test servers and remove only resources created for the run. Preserve backups.
+
 ## Layered verification
 
 - Establish the relevant baseline at the start of a formal package. Use targeted tests for isolated work and focused red-green regressions for defects.

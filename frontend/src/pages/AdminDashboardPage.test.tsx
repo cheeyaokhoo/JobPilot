@@ -7,6 +7,7 @@ import { apiRequest } from '../services/api'
 import { isOpenedAsModal } from '../test/dialogPolyfill'
 import { csrf, currentUser, json, mockFetch, never, noContent, problem, type Handler } from '../test/fetchMock'
 import type { InvitationCapacity, InvitationSummary } from '../types/api'
+import { digestLanding } from '../test/digestFixtures'
 import App from './App'
 
 const CAPACITY = 'GET /api/v1/invitations/capacity'
@@ -59,8 +60,8 @@ function adminRoutes(overrides: Record<string, Handler | Handler[]> = {}) {
     [CAPACITY]: () => json(200, capacity()),
     [LIST_PAGE_1]: page(allStatuses),
     [CSRF]: csrf('admin-token'),
-    // Home page Search Profile status card; not exercised by these tests.
-    'GET /api/v1/search-profile': never,
+    // Signed-in landing page (Daily Digest); not exercised by these tests.
+    ...digestLanding,
     ...overrides,
   })
 }
@@ -108,25 +109,23 @@ describe('admin authorization', () => {
     expect(mock.calls.filter((call) => call.path.startsWith('/api/v1/invitations'))).toHaveLength(0)
   })
 
-  it('does not show the Admin link to normal users on the home page', async () => {
-    mockFetch({ 'GET /api/v1/auth/me': () => json(200, currentUser), 'GET /api/v1/search-profile': never })
+  it('does not show the Admin link to normal users on the landing page', async () => {
+    mockFetch({ 'GET /api/v1/auth/me': () => json(200, currentUser), ...digestLanding })
 
     renderAt('/')
 
-    await screen.findByRole('heading', { name: "You're signed in" })
+    await screen.findByRole('heading', { name: 'Daily Digest', level: 1 })
     expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Open admin dashboard' })).toBeNull()
   })
 
-  it('lets Admin users open the dashboard from the home page', async () => {
+  it('lets Admin users open the dashboard from the navigation', async () => {
     adminRoutes()
     renderAt('/')
-    await screen.findByRole('heading', { name: "You're signed in" })
+    await screen.findByRole('heading', { name: 'Daily Digest', level: 1 })
 
-    fireEvent.click(screen.getByRole('link', { name: 'Open admin dashboard' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Admin' }))
 
     expect(await screen.findByRole('heading', { name: 'Admin dashboard' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Admin' })).toBeTruthy()
   })
 
   it('shows a permission message if the backend rejects the Admin request with 403', async () => {

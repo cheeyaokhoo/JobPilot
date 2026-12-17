@@ -1,7 +1,10 @@
 using JobPilot.Infrastructure.Identity;
 using JobPilot.Application.Commute;
+using JobPilot.Infrastructure.Companies;
 using JobPilot.Infrastructure.Commute;
 using JobPilot.Application.Matching;
+using JobPilot.Application.Digests;
+using JobPilot.Infrastructure.Digests;
 using JobPilot.Infrastructure.Matching;
 using JobPilot.Infrastructure.Discovery;
 using JobPilot.Infrastructure.Discovery.DirectSources;
@@ -63,6 +66,15 @@ public static class DependencyInjection
         services.AddSingleton(provider => new ApplicationLinks(provider.GetRequiredService<JobLifecycle>(),
             provider.GetRequiredService<IOptions<GoogleJobsOptions>>().Value.EffectiveExcludedApplicationDomains));
         services.AddSingleton(TimeProvider.System);
+        var research = configuration.GetSection("CompanyResearch").Get<ResearchOptions>() ?? new();
+        research.Validate();
+        services.AddSingleton(research);
+        services.AddSingleton<SourcePolicy>();
+        services.AddSingleton<IResearchProvider, DeepSeekResearch>();
+        services.AddSingleton<ResearchWorker>();
+        services.AddHostedService(p => p.GetRequiredService<ResearchWorker>());
+        services.AddHttpClient("company").RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddScoped<JobPilot.Application.Explorer.IJobExplorer, Explorer.JobExplorer>();
         services.AddScoped<PersonalJobs.PersonalJobStore>();
         services.AddDataProtection();
@@ -76,7 +88,11 @@ public static class DependencyInjection
         services.AddScoped<Commutes>();
         services.AddSingleton<CommuteWorker>();
         services.AddHostedService(sp => sp.GetRequiredService<CommuteWorker>());
+        var digest = configuration.GetSection("DailyDigest").Get<DigestOptions>(o => o.ErrorOnUnknownConfiguration = true) ?? new();
         var matching = configuration.GetSection("Matching").Get<MatchingOptions>() ?? new();
+        if (digest.SchedulerEnabled && (matching.BatchSize > 5 || matching.DailyPerUser > 40 ||
+            matching.DailyGlobal > 400 || matching.DailyRequests > 80))
+            throw new InvalidOperationException("Daily Digest requires the shared matching safety limits.");
         if (!matching.Valid()) throw new InvalidOperationException("Invalid Matching configuration.");
         services.AddSingleton(matching);
         services.AddSingleton<MatchingBudget>();
@@ -87,6 +103,10 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddSingleton<MatchingWorker>();
         services.AddHostedService(p => p.GetRequiredService<MatchingWorker>());
+        services.AddSingleton(digest);
+        services.AddScoped<DigestStore>();
+        services.AddSingleton<DigestWorker>();
+        services.AddHostedService(p => p.GetRequiredService<DigestWorker>());
         services.AddScoped<JobDiscoveryRepository>();
         services.AddSingleton(provider => new DiscoveryExecution(provider.GetRequiredService<ISchedulerClock>(),
             TimeSpan.FromMinutes(Math.Max(10, provider.GetRequiredService<IOptions<DiscoverySchedulerOptions>>().Value.StaleRunMinutes))));

@@ -1,0 +1,9 @@
+{
+  "policy": "Only public pages whose robots.txt permits retrieval and whose terms were assessed as compatible with a low-volume research probe. Do not fetch review platforms, KPJ, Bjak, Bursa/IR, or news pages in this probe.",
+  "targets": {
+    "stampede-solution": [
+      "https://www.stampedesolution.com/about-us-company/index.html",
+      "https://www.stampedesolution.com/contact-us/index.html"
+    ]
+  }
+}

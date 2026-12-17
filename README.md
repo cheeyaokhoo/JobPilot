@@ -4,7 +4,19 @@ JobPilot is a small, invitation-only, multi-user job-intelligence platform for t
 
 ## Current status
 
-[Phase 6 acceptance](docs/development/phase-6-acceptance.md) is **complete for SQLite development**. Live Matrix, route preview, Google Maps rendering, replay and cleanup passed. The development database is at AddCommuteIntelligence. All 999 regression tests passed. Production remains blocked pending PostgreSQL runtime and deployment verification.
+**Phase 8 — COMPLETE: SQLite Development Acceptance**
+
+[Phase 8D acceptance](docs/development/phase-8-acceptance.md) covers scheduled generation in isolated SQLite, two Chrome sessions and 1,130 passing tests. Development SQLite is verified through AddDailyDigest (14 migrations). Scheduling remains off. Production deployment is blocked pending Phase 9 verification.
+
+[Phase 8C Daily Digest frontend](docs/api/phase-8c-daily-digest-frontend.md) adds `/daily-digest`, now the default page after sign-in. It covers onboarding and the on/off setting, every server status, server-directed Waiting checks and Preparing polling, To review / All jobs with published snapshots and current listings, previous Digests, and on-demand Digest commutes. 492 frontend tests pass. It was checked in a browser against the real API on a migrated disposable copy.
+
+[Phase 8B Daily Digest backend](docs/development/phase-8b-backend.md) passed offline verification with 635 backend tests. The [API handoff](docs/api/phase-8-daily-digest-contract.md) covers settings, today's report, history and manual commute. DailyDigest:SchedulerEnabled defaults to false. Use a migrated disposable database for integration.
+
+[Phase 7D acceptance](docs/development/phase-7-acceptance.md) is complete for offline SQLite development with 618 backend and 445 frontend tests, including a full frontend rerun at lower parallelism. Two signed-in accounts exercised the application with simulated provider HTTP responses. The upgrade rehearsal linked 130 jobs to 89 companies. The actual SQLite migration passed with the same counts and unchanged historical data. Live research remains blocked by source clearance. Follow [disposable database safeguards](AGENTS.md) before integration.
+
+[Phase 7B company intelligence](docs/development/phase-7b-backend.md) adds an authenticated [backend API](docs/api/phase-7-company-intelligence-contract.md). The new code requires the provider-specific AddCompanyIntelligence migration before using job queries. Use a disposable migrated database for integration. The development database now includes migration 20261216160835_AddCompanyIntelligence. Research defaults off with no approved production sources. Startup never applies migrations. The [company intelligence frontend](docs/api/phase-7c-company-intelligence-frontend.md) adds `/companies/{companyId}`, linked from job details only when the backend supplies a company ID; research starts only from an explicit click.
+
+[Phase 6 acceptance](docs/development/phase-6-acceptance.md) is **complete for SQLite development**. Live Matrix, route preview, Google Maps rendering, replay and cleanup passed. The Phase 6 checkpoint was AddCommuteIntelligence. All 999 regression tests passed. Production remains blocked pending PostgreSQL runtime and deployment verification.
 
 [Commute settings and calculations](docs/api/phase-6c-commute-intelligence-frontend.md) and the [route preview integration](docs/api/phase-6d-route-preview-frontend.md) use [POST-only route delivery](docs/api/phase-6-commute-intelligence-contract.md). Maps, preview and scheduling remain disabled. Live retesting needs separate approval.
 [Phase 5 acceptance](docs/development/phase-5-acceptance.md) passed for SQLite development on 2026-12-15. All **541 backend and 293 frontend tests** passed. The development database was backed up and upgraded to `AddPersonalMatching`. Other databases require the corresponding provider-specific migration before using matching. Startup never applies migrations.

@@ -1,3 +1,4 @@
+import { useCompanyReturnScroll } from '../company/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import Alert from '../components/Alert'
@@ -123,6 +124,8 @@ export default function JobExplorerPage() {
   }
 
   const page = jobsRequest.state.status === 'success' ? jobsRequest.state.data : null
+  // Back from a company page returns to where the list was scrolled.
+  useCompanyReturnScroll(page !== null)
 
   // A personal change (e.g. ignoring the last job on the last page) can leave the
   // current page past the end. Move to the new last page instead of an empty page.

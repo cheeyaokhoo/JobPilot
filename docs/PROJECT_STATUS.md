@@ -8,7 +8,13 @@ JobPilot 是一个小型、邀请制的多用户求职情报平台（最多 10 �
 
 ## 2. 最后更新与构建结果
 
-**最后更新：2026-12-16**（Phase 6D SQLite 开发验收完成，基于 `master` 的 `4332f5d`，未提交，无暂存更改）
+**最后更新：2026-12-17**（Phase 8D，基于 `master` 的 `7b31b07`，未提交）
+
+以下表格保留 Phase 6D 全栈验收基线。本次验证见[Phase 8D 验收与迁移记录](development/phase-8-acceptance.md)。
+
+**Phase 8 — COMPLETE: SQLite Development Acceptance**
+
+已验证开发库备份与第 14 项迁移 `20261217034127_AddDailyDigest`。34 张历史业务表指纹不变，四张新表为空，完整性、外键及 API 启动检查通过。 后端 637 项、前端 493 项通过。临时 SQLite 上完成定时生成与浏览器验证。等待页按服务端提示复查，退出后不传递私人返回地址。调度默认关闭，生产部署须等待 Phase 9 验证。
 
 | 检查 | 命令 | 结果 |
 |---|---|---|
@@ -17,6 +23,16 @@ JobPilot 是一个小型、邀请制的多用户求职情报平台（最多 10 �
 | 前端测试 / 构建 | `npm test`、`npm run build`（含 TypeScript） | **397 通过**（新增焦点回归测试），Vite 提示部分包超过 500 kB。npm audit 0 漏洞。未配置 lint。Node 24.8.0 低于部分测试依赖声明的版本。 |
 
 ## 3. 阶段状态
+
+**Phase 8C 每日摘要前端已实现，离线测试通过。** 新增受保护页面 `/daily-digest`，无有效返回地址时作为登录后默认页，导航顺序为每日摘要、Job Explorer、Recommendations、My Jobs。包含首次开启说明与开关、全部服务端状态、仅在准备中时轮询（不重叠、页面隐藏时暂停、失败三次后停止）、待审阅/全部视图（保留原排名，忽略或标记已申请后自动选中下一项）、发布时的评分快照与当前职位信息分开显示、往期摘要分页、按需计算摘要通勤，以及公司页返回。前端 492 项通过，tsc、构建、npm audit 通过。已在迁移后的临时 SQLite 副本上用真实接口完成浏览器验证（1440/1024/390 宽度），修复四处问题。开发库哈希不变，后端未改动，未调用付费服务。见[前端说明](api/phase-8c-daily-digest-frontend.md)。
+
+**Phase 8B 每日摘要后端离线通过。** 构建零警告，后端 635 项通过。临时 SQLite 副本升级保留全部 34 张历史业务表。开发库仍为 Phase 7。调度默认关闭，未调用付费服务，未修改前端。PostgreSQL 运行时未验证。见[接口交接](api/phase-8-daily-digest-contract.md)。
+
+**Phase 7 离线 SQLite 开发验收完成。** 后端 618 项、前端 445 项通过。首次并行前端测试有两项失败，保持代码不变以三个工作进程重跑后全部通过。真实浏览器使用隔离模拟传输完成双账户研究与返回流程。副本升级后 130 个职位关联 89 家公司，29 张历史表一致。授权 B 已完成，开发库已备份并升级至第 13 个迁移 AddCompanyIntelligence。130 个职位、219 条来源记录及 29 张历史表内容保留，89 家公司、130 条关联，完整性、外键、API 启动检查通过。员工评价覆盖未验证。无已获许可的研究页面，实时验证受阻，付费调用为零。PostgreSQL 运行时未验证，禁止生产部署。
+
+**Phase 7C 公司情报前端已实现，离线测试通过。** 新增受保护页面 `/companies/{companyId}`：公司概况、员工体验、正面反馈、顾虑、面试、业务与新闻、工作地点、来源与局限，保留每条结论的类型标签和可用键盘访问的 `[n]` 来源引用；只有 https 链接可点击。研究只在用户点击后启动，防重复提交，冷却期和停用时禁用，只在运行中轮询且不重叠，离开页面不会取消，取消仅对发起者显示，刷新失败时保留原报告。三处职位详情仅在后端提供 companyId 时显示公司入口，返回时保留列表状态和滚动位置。前端 444 项通过，tsc、构建、npm audit 通过。在已迁移的临时 SQLite 副本上用真实接口完成浏览器验证（报告、来源安全、受限/失败/过期状态、分页、返回与滚动、键盘、1440/1024/390 宽度、登出），修复登出后标签页标题残留公司名的问题。未调用 DeepSeek，后端和开发库未改动。见[前端说明](api/phase-7c-company-intelligence-frontend.md)。
+
+**Phase 7B 公司情报后端离线通过。** 构建零警告，615 项后端测试通过，两个 EF 快照一致，临时 SQLite 升级及 PostgreSQL SQL 生成通过。前端未重跑。当时开发库为 Phase 6，后续已完成授权 B。公司研究默认关闭，尚无获准来源，未调用付费服务。见[后端验收](development/phase-7b-backend.md)。
 
 **Phase 6 已通过 SQLite 开发验收。** 矩阵两项、KL Sentral 至 Menara Kuala Lumpur 真实估算与路线预览通过。地图仅创建一次，动画与重播、署名、清理及焦点恢复通过。复测共 9 次服务端请求及 1 次地图加载，税前估算上限 0.091 美元。开发库已备份并升级至第 12 个迁移 AddCommuteIntelligence，原 24 张业务表指纹一致，新增 5 张空表。999 项回归通过。付费服务默认关闭。见[综合验收报告](development/phase-6-acceptance.md)。
 
@@ -81,7 +97,12 @@ Phase 2G.0 已完成。Phase 2G.1 已完成[设计审计](development/phase-2g-1
 | Phase 6C | 通勤前端：设置页、按需计算、进度与取消、共用通勤信息、路线预览（停用） | ✅ 实时估算和地图已在 6D 验证 | [前端说明](api/phase-6c-commute-intelligence-frontend.md) |
 | Phase 6D（前端接入） | 路线预览接入后端、可用性开关、取消与失效、地图生命周期 | ✅ 实时联调通过 | [前端说明](api/phase-6d-route-preview-frontend.md) |
 | Phase 6D 实测 | 通勤、地图与开发库升级 | ✅ SQLite | [验收](development/phase-6-acceptance.md) |
-| Phase 7–10 | 公司情报、每日摘要、部署 | ❌ | [产品提案 §8](product/jobpilot-product-technical-proposal.md#8-development-phases) |
+| Phase 7D | 公司情报联调 | 离线及开发库通过，实时研究延期 | [验收](development/phase-7-acceptance.md) |
+| Phase 7B | 公司情报后端 | 离线实现，实测待授权 | [接口说明](api/phase-7-company-intelligence-contract.md) |
+| Phase 8B | 每日摘要后端 | 离线通过 | [后端报告](development/phase-8b-backend.md) |
+| Phase 8C | 每日摘要前端 | 离线及临时库浏览器验证通过 | [前端说明](api/phase-8c-daily-digest-frontend.md) |
+| Phase 8D | 每日摘要联调 | SQLite 开发验收完成 | [验收报告](development/phase-8-acceptance.md) |
+| Phase 9–10 | 部署及后续工作 | ❌ | [产品提案 §8](product/jobpilot-product-technical-proposal.md#8-development-phases) |
 
 ## 4. 职位来源
 
@@ -142,7 +163,7 @@ Phase 2G.0 已完成。Phase 2G.1 已完成[设计审计](development/phase-2g-1
 2G.1A 已完成，2G.1B 部分完成，2H 仍为拟定阶段。产品提案 §8 的编号是：Phase 3 = 全局职位 API，Phase 5 = 个人匹配。
 
 1. **Phase 5 已验收**。其他环境仍需手动应用各自的迁移。
-2. **部署前**：PostgreSQL 运行时尚未验证，生产环境密钥限制、额度和隐私配置需单独验收。未开始 Phase 7。
+2. **部署前**：PostgreSQL 运行时尚未验证，生产环境密钥限制、额度和隐私配置需单独验收。公司研究尚无获准来源，实时研究保持关闭。
 3. **Phase 2H（拟定）**：浏览器扩展，从用户自己的浏览器收录 JobStreet 职位，复用 `jobstreet.list.v1` 模板。
 4. **其他**：对齐 EF 工具版本和 Node 版本；保留跨站详情复用、ATS 覆盖和历史数据限制的待办；生产前验证 PostgreSQL 迁移、登录、邀请、档案、职位证据、事务回滚、并发和序列化失败处理，并验证长期调度。
 

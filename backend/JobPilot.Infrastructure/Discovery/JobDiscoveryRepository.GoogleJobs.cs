@@ -312,6 +312,7 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
         await db.SaveChangesAsync(cancellationToken);
         await RecalculateJobStatusAsync(job, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await Companies.CompanyIdentity.Associate(db, job, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return (created ? ChannelPersistOutcome.Created : ChannelPersistOutcome.Updated, duplicates, excluded);
     }

@@ -1,5 +1,7 @@
+using JobPilot.Domain.Companies;
 using JobPilot.Infrastructure.Identity;
 using JobPilot.Domain.Jobs;
+using JobPilot.Domain.Digests;
 using JobPilot.Domain.PersonalJobs;
 using JobPilot.Domain.Matching;
 using JobPilot.Domain.Commute;
@@ -13,6 +15,11 @@ namespace JobPilot.Infrastructure.Persistence;
 public sealed class JobPilotDbContext(DbContextOptions<JobPilotDbContext> options)
     : IdentityDbContext<ApplicationUser>(options)
 {
+    public DbSet<Company> Companies => Set<Company>();
+    public DbSet<JobCompany> JobCompanies => Set<JobCompany>();
+    public DbSet<CompanyResearchRun> CompanyResearchRuns => Set<CompanyResearchRun>();
+    public DbSet<CompanyResearchReport> CompanyResearchReports => Set<CompanyResearchReport>();
+    public DbSet<CompanyResearchSource> CompanyResearchSources => Set<CompanyResearchSource>();
     public DbSet<Invitation> Invitations => Set<Invitation>();
     public DbSet<SearchProfile> SearchProfiles => Set<SearchProfile>();
     public DbSet<Job> Jobs => Set<Job>();
@@ -23,6 +30,10 @@ public sealed class JobPilotDbContext(DbContextOptions<JobPilotDbContext> option
     public DbSet<JobSource> JobSources => Set<JobSource>();
     public DbSet<JobSourceListing> JobSourceListings => Set<JobSourceListing>();
     public DbSet<DiscoveryRun> DiscoveryRuns => Set<DiscoveryRun>();
+    public DbSet<DigestPreference> DigestPreferences => Set<DigestPreference>();
+    public DbSet<DailyDigest> DailyDigests => Set<DailyDigest>();
+    public DbSet<DailyDigestRun> DailyDigestRuns => Set<DailyDigestRun>();
+    public DbSet<DailyDigestItem> DailyDigestItems => Set<DailyDigestItem>();
     public DbSet<MatchingRun> MatchingRuns => Set<MatchingRun>();
     public DbSet<JobMatchResult> JobMatchResults => Set<JobMatchResult>();
     public DbSet<UserCommuteSettings> UserCommuteSettings => Set<UserCommuteSettings>();
@@ -34,6 +45,16 @@ public sealed class JobPilotDbContext(DbContextOptions<JobPilotDbContext> option
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<Company>().HasIndex(x => x.IdentityKey).IsUnique();
+        builder.Entity<JobCompany>().HasKey(x => x.JobId);
+        builder.Entity<Job>().HasOne(x => x.CompanyLink).WithOne().HasForeignKey<JobCompany>(x => x.JobId);
+        builder.Entity<CompanyResearchReport>().HasKey(x => x.CompanyId);
+        builder.Entity<Company>().HasOne(x => x.Report).WithOne().HasForeignKey<CompanyResearchReport>(x => x.CompanyId);
+        builder.Entity<CompanyResearchSource>().HasKey(x => new { x.CompanyId, x.EvidenceId });
+        builder.Entity<CompanyResearchReport>().HasMany(x => x.Sources).WithOne().HasForeignKey(x => x.CompanyId);
+        builder.Entity<CompanyResearchRun>().HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId);
+        builder.Entity<CompanyResearchRun>().HasIndex(x => x.CompanyId).IsUnique().HasFilter("\"FinishedAt\" IS NULL");
+        builder.Entity<CompanyResearchRun>().Property(x => x.State).IsConcurrencyToken();
         builder.Entity<UserCommuteSettings>(e =>
         {
             e.HasKey(x => x.UserId);
@@ -58,6 +79,30 @@ public sealed class JobPilotDbContext(DbContextOptions<JobPilotDbContext> option
             e.HasIndex(x => x.UserId).IsUnique().HasFilter("\"CompletedAt\" IS NULL");
             e.HasIndex(x => new { x.UserId, x.RequestedAt });
             e.HasIndex(x => x.LastAttemptAt);
+            e.Property(x => x.Status).IsConcurrencyToken();
+        });
+        builder.Entity<DigestPreference>(e =>
+        {
+            e.HasKey(x => x.UserId);
+            e.HasOne<ApplicationUser>().WithOne().HasForeignKey<DigestPreference>(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<DailyDigest>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.DigestDate }).IsUnique();
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.DailyDigestId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<DailyDigestItem>(e =>
+        {
+            e.HasKey(x => new { x.DailyDigestId, x.JobId });
+            e.HasIndex(x => new { x.DailyDigestId, x.Rank }).IsUnique();
+            e.HasOne<Job>().WithMany().HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<DailyDigestRun>(e =>
+        {
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.UserId, x.DigestDate, x.StartedAt });
+            e.HasIndex(x => new { x.UserId, x.DigestDate }).IsUnique().HasFilter("\"CompletedAt\" IS NULL");
             e.Property(x => x.Status).IsConcurrencyToken();
         });
         builder.Entity<MatchingRun>(e =>
@@ -103,7 +148,7 @@ public sealed class JobPilotDbContext(DbContextOptions<JobPilotDbContext> option
             e.Property(x => x.Notes).HasMaxLength(10000);
         });
         foreach (var type in new[] { typeof(UserJob), typeof(JobApplication), typeof(JobApplicationStatusHistory), typeof(JobInterview),
-            typeof(MatchingRun), typeof(JobMatchResult) })
+            typeof(DailyDigest), typeof(DailyDigestRun), typeof(MatchingRun), typeof(JobMatchResult) })
         {
             builder.Entity(type).Property<Guid>("Id").ValueGeneratedNever();
             foreach (var property in type.GetProperties().Where(p => p.PropertyType == typeof(DateTime) || p.PropertyType == typeof(DateTime?)))

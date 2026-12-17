@@ -19,7 +19,7 @@ public sealed record ExplorerOptions(PlatformOption[] Sources, string[] Employme
 public sealed record ExplorerQuery(string? Phrase, string? Company, string? Location,
     string[] Employment, string[] Work, string[] Sources, string[] States, DateOnly? From, DateOnly? To,
     bool? Eligible, string[] Qualities, decimal? Min, decimal? Max, string Currency, string Period,
-    bool IncludeUndisclosed, string Sort, int Page, int Size)
+    bool IncludeUndisclosed, string Sort, int Page, int Size, Guid? CompanyId = null)
 {
     public bool Numeric => Min.HasValue || Max.HasValue;
     public bool NeedsSalary => Numeric || Qualities.Length > 0 || Sort is "salaryHighToLow" or "salaryLowToHigh";
@@ -42,7 +42,7 @@ public sealed record JobPay(decimal? Minimum, decimal? Maximum, string? Currency
 public sealed record JobItem(Guid Id, string Title, string CompanyName, string? Location,
     JobEmploymentType? EmploymentType, JobWorkArrangement WorkArrangement, JobPay Salary, Availability Availability,
     DateTime? PublishedAt, DateTime FirstDiscoveredAt, DateTime? LastVerifiedAt, string[] Sources, bool HasEligibleApplicationUrl,
-    PersonalState Personal);
+    PersonalState Personal, Guid? CompanyId = null, DateTime? CompanyReportAt = null);
 public sealed record ListingInfo(string Source, Availability Availability, DateTime? ExpiresAt);
 public sealed record ApplyLink(string Url, string Source, Destination Category, Availability Availability, bool Verified);
 public sealed record JobDetail(JobItem Job, string? Description, ListingInfo[] Listings, ApplyLink? Application,

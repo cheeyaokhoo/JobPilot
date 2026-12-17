@@ -40,6 +40,8 @@ const H = hybrid()
 const R = ruleOnly({ id: JOB_B, title: 'Data Analyst' })
 const START_PATH = '/api/v1/commute/runs'
 
+import { D_TODAY, D_HISTORY_1 } from '../test/digestFixtures'
+
 function routes(overrides: Record<string, Handler | Handler[]> = {}) {
   return mockFetch({
     'GET /api/v1/auth/me': () => json(200, currentUser),
@@ -294,7 +296,7 @@ describe('Commute on Recommendations', () => {
     await panel.findByText('Morning commute · Driving · 8:00 AM')
     fireEvent.click(panel.getByRole('button', { name: 'Calculate commutes' }))
     await waitFor(() => expect(api.callsTo('POST', START_PATH)).toHaveLength(1))
-    fireEvent.click(screen.getByRole('link', { name: 'Jobs' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Job Explorer' }))
     await screen.findByRole('heading', { name: 'Job Explorer' })
     post.resolve(json(200, completion([available(JOB_A)])))
     await act(async () => {})
@@ -307,6 +309,8 @@ describe('Commute on Recommendations', () => {
   it('discards estimates on sign-out and does not show them to another account', async () => {
     const other = { id: 'user-2', email: 'other@example.test', roles: ['User'] }
     routes({
+      [D_TODAY]: never,
+      [D_HISTORY_1]: never,
       'GET /api/v1/auth/me': [() => json(200, currentUser), () => json(200, other)],
       'POST /api/v1/auth/logout': () => noContent(),
       'POST /api/v1/auth/login': () => noContent(),
@@ -323,6 +327,7 @@ describe('Commute on Recommendations', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'not-a-real-password-1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     await screen.findByText(other.email)
+    expect(await screen.findByRole('heading', { name: 'Daily Digest', level: 1 })).toBeTruthy()
     fireEvent.click(screen.getByRole('link', { name: 'Recommendations' }))
     await card('Junior .NET Backend Developer')
     expect(screen.queryByText('28 min')).toBeNull()

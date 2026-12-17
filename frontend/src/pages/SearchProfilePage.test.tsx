@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { csrf, currentUser, json, mockFetch, never, problem, type Handler } from '../test/fetchMock'
 import type { SearchProfile } from '../types/api'
+import { digestLanding } from '../test/digestFixtures'
 import App from './App'
 
 const PROFILE = '/api/v1/search-profile'
@@ -37,6 +38,8 @@ function routes(overrides: Record<string, Handler | Handler[]> = {}) {
   return mockFetch({
     'GET /api/v1/auth/me': () => json(200, currentUser),
     'GET /api/v1/security/csrf-token': csrf('user-token'),
+    // The status card is on the Daily Digest page; its other requests stay pending.
+    ...digestLanding,
     ...overrides,
   })
 }
@@ -63,10 +66,10 @@ async function openEditor() {
   await screen.findByRole('switch', { name: 'Use this profile for job recommendations' })
 }
 
-describe('Home page Search Profile status card', () => {
+describe('Daily Digest Search Profile status card', () => {
   it('shows Not configured with a create link when no profile exists', async () => {
     routes({ [GET_PROFILE]: notFound })
-    renderAt('/')
+    renderAt('/daily-digest')
 
     const card = await screen.findByRole('region', { name: 'Search profile' })
     expect(await within(card).findByText('Not configured')).toBeTruthy()
@@ -79,7 +82,7 @@ describe('Home page Search Profile status card', () => {
 
   it('shows Enabled or Disabled from the saved profile without listing its fields', async () => {
     routes({ [GET_PROFILE]: () => json(200, savedProfile({ isEnabled: true })) })
-    const { unmount } = renderAt('/')
+    const { unmount } = renderAt('/daily-digest')
     let card = await screen.findByRole('region', { name: 'Search profile' })
     expect(await within(card).findByText('Enabled')).toBeTruthy()
     expect(within(card).getByRole('link', { name: 'Edit profile' }).getAttribute('href')).toBe('/search-profile')
@@ -87,7 +90,7 @@ describe('Home page Search Profile status card', () => {
     unmount()
 
     routes({ [GET_PROFILE]: () => json(200, savedProfile({ isEnabled: false })) })
-    renderAt('/')
+    renderAt('/daily-digest')
     card = await screen.findByRole('region', { name: 'Search profile' })
     expect(await within(card).findByText('Disabled')).toBeTruthy()
     expect(within(card).getByText(/excluded from job recommendations/)).toBeTruthy()
@@ -97,7 +100,7 @@ describe('Home page Search Profile status card', () => {
     const mock = routes({
       [GET_PROFILE]: [() => problem(500, { title: 'Server error' }), notFound],
     })
-    renderAt('/')
+    renderAt('/daily-digest')
 
     const card = await screen.findByRole('region', { name: 'Search profile' })
     expect(await within(card).findByText('Search profile status is unavailable.')).toBeTruthy()
@@ -108,7 +111,7 @@ describe('Home page Search Profile status card', () => {
 
   it('adds a Search profile link to the main navigation', async () => {
     routes({ [GET_PROFILE]: never })
-    renderAt('/')
+    renderAt('/daily-digest')
     const nav = await screen.findByRole('navigation', { name: 'Main' })
     expect(within(nav).getByRole('link', { name: 'Search profile' }).getAttribute('href')).toBe('/search-profile')
   })

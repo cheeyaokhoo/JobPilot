@@ -16,7 +16,7 @@ describe('resolveRedirectTarget', () => {
     [{ from: { pathname: '/register', search: '', hash: '' } }],
     [{ from: { pathname: '//evil.example', search: '', hash: '' } }],
     [{ from: { pathname: 'https://evil.example', search: '', hash: '' } }],
-  ])('falls back to / for %j', (state) => {
-    expect(resolveRedirectTarget(state)).toBe('/')
+  ])('falls back to the Daily Digest for %j', (state) => {
+    expect(resolveRedirectTarget(state)).toBe('/daily-digest')
   })
 })

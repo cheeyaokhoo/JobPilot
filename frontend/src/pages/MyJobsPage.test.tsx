@@ -78,8 +78,8 @@ afterEach(() => {
 describe('My Jobs dashboard', () => {
   it('is in the main navigation and shows the six server counts', async () => {
     const api = routes({ 'GET /api/v1/search-profile': () => problem(404, { code: 'SEARCH_PROFILE_NOT_FOUND' }) })
-    renderAt('/')
-    fireEvent.click(await screen.findByRole('link', { name: 'My jobs' }))
+    renderAt('/search-profile')
+    fireEvent.click(await screen.findByRole('link', { name: 'My Jobs' }))
     expect(await screen.findByRole('heading', { name: 'My Jobs', level: 1 })).toBeTruthy()
 
     const stats = within(screen.getByRole('region', { name: 'Statistics' }))
@@ -377,7 +377,7 @@ describe('My Jobs record panel', () => {
     expect((notes().getByLabelText('Personal notes') as HTMLTextAreaElement).value).toBe('Draft')
   })
 
-  it.each(['Home', 'Jobs', 'My jobs', 'Search profile'])('guards dirty notes on %s navigation and refresh', async (name) => {
+  it.each(['Daily Digest', 'Job Explorer', 'My Jobs', 'Search profile'])('guards dirty notes on %s navigation and refresh', async (name) => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     appliedJobRoutes({ [`PUT /api/v1/my-jobs/${JOB_A}/notes`]: () => noContent() })
     renderAt(`/my-jobs?job=${JOB_A}`)
@@ -393,7 +393,7 @@ describe('My Jobs record panel', () => {
     fireEvent.click(notes.getByRole('button', { name: 'Save notes' }))
     await notes.findByText('Notes saved.')
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
-    fireEvent.click(screen.getByRole('link', { name: 'My jobs' }))
+    fireEvent.click(screen.getByRole('link', { name: 'My Jobs' }))
     await waitFor(() => expect(lastLocation).toBe('/my-jobs'))
     expect(confirm).toHaveBeenCalledTimes(1)
   })
@@ -561,3 +561,26 @@ function pick(value: ReturnType<typeof interview>) {
     notes: value.notes,
   }
 }
+
+describe('My Jobs company link (Phase 7C)', () => {
+  const COMPANY = 'e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1'
+
+  it('links the company from the job record and goes there with a way back', async () => {
+    const linked = appliedRow('Interviewing', { interviews: [interview()], job: { ...applied.job, companyId: COMPANY, companyReportAt: null } })
+    appliedJobRoutes({
+      [LIST]: () => json(200, personalPage([linked])),
+      [DETAIL]: () => json(200, personalDetail(linked)),
+      [`GET /api/v1/companies/${COMPANY}`]: () => json(200, { id: COMPANY, name: 'Acme Sdn Bhd', status: 'NotResearched', publishedAt: null, expiresAt: null, retryAt: null, report: null, sources: [], latestRun: null, enabled: true }),
+      [`GET /api/v1/companies/${COMPANY}/jobs?page=1&pageSize=10`]: () => json(200, { items: [], pagination: { page: 1, pageSize: 10, totalItems: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false } }),
+    })
+    renderAt(`/my-jobs?job=${JOB_A}`)
+    const record = await panel()
+    const link = await record.findByRole('link', { name: 'View company intelligence for Acme Sdn Bhd' })
+    expect(link.textContent).not.toContain('report available')
+    fireEvent.click(link)
+    expect(await screen.findByRole('heading', { name: 'Acme Sdn Bhd', level: 1 })).toBeTruthy()
+    expect(lastLocation).toBe(`/companies/${COMPANY}`)
+    fireEvent.click(screen.getByRole('link', { name: '← Back to My Jobs' }))
+    await waitFor(() => expect(lastLocation).toBe(`/my-jobs?job=${JOB_A}`))
+  })
+})

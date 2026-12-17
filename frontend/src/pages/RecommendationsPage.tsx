@@ -1,3 +1,4 @@
+import { useCompanyReturnScroll } from '../company/navigation'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import Alert from '../components/Alert'
@@ -63,6 +64,8 @@ export default function RecommendationsPage() {
   const sourceName = useMemo(() => sourceNameLookup(options.state.status === 'success' ? options.state.data : null), [options.state])
 
   const page = list.state.status === 'success' ? list.state.data : null
+  // Back from a company page returns to where the list was scrolled.
+  useCompanyReturnScroll(page !== null)
   const shown = page ?? (list.state.status === 'loading' ? list.state.previous : null)
   const updating = list.state.status === 'loading'
   const resultsRef = useRef<HTMLElement>(null)

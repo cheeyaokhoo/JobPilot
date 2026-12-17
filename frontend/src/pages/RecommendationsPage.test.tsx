@@ -30,6 +30,8 @@ const CANCEL = `POST /api/v1/matching/runs/${RUN_1}/cancel`
 const H = hybrid()
 const R = ruleOnly({ id: JOB_B, title: 'Data Analyst' })
 
+import { D_TODAY, D_HISTORY_1 } from '../test/digestFixtures'
+
 function routes(overrides: Record<string, Handler | Handler[]> = {}) {
   return mockFetch({
     'GET /api/v1/auth/me': () => json(200, currentUser),
@@ -142,7 +144,7 @@ describe('Recommendations: matching runs', () => {
     await tick()
     expect(api.callsTo('GET', `/api/v1/matching/runs/${RUN_1}`)).toHaveLength(1)
 
-    fireEvent.click(screen.getByRole('link', { name: 'Jobs' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Job Explorer' }))
     await screen.findByRole('heading', { name: 'Job Explorer' })
     await tick()
     await tick()
@@ -558,6 +560,8 @@ describe('Recommendations: privacy and layout', () => {
   it('drops the previous user’s recommendations after switching account', async () => {
     const other = { id: 'user-2', email: 'other@example.test', roles: ['User'] }
     const api = mockFetch({
+      [D_TODAY]: never,
+      [D_HISTORY_1]: never,
       'GET /api/v1/auth/me': [() => json(200, currentUser), () => json(200, other)],
       'GET /api/v1/security/csrf-token': csrf('token-a'),
       'GET /api/v1/jobs/filter-options': () => json(200, OPTIONS),
@@ -575,6 +579,7 @@ describe('Recommendations: privacy and layout', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'not-a-real-password-1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     await screen.findByText(other.email)
+    expect(await screen.findByRole('heading', { name: 'Daily Digest', level: 1 })).toBeTruthy()
     fireEvent.click(screen.getByRole('link', { name: 'Recommendations' }))
     expect(await screen.findByText('No matches yet')).toBeTruthy()
     expect(screen.queryByText('Junior .NET Backend Developer')).toBeNull()
@@ -619,5 +624,28 @@ describe('Recommendations: privacy and layout', () => {
     fireEvent.click((await details()).getByRole('button', { name: 'Back to recommendations' }))
     await waitFor(() => expect(lastLocation).toBe('/recommendations'))
     expect(await card('Junior .NET Backend Developer')).toBeTruthy()
+  })
+})
+
+describe('Recommendation company link (Phase 7C)', () => {
+  const COMPANY = 'e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1'
+
+  it('links a linked company from the recommendation details without requesting company data', async () => {
+    const linked = hybrid({ companyId: COMPANY, companyReportAt: '2026-12-15T02:00:00Z' })
+    const api = routes({ [LIST]: () => json(200, recPage([linked, R])), [`GET /api/v1/recommendations/${JOB_A}`]: () => json(200, linked), [`GET /api/v1/jobs/${JOB_A}`]: () => json(200, jobDetail()) })
+    renderAt(`/recommendations?job=${JOB_A}`)
+    const panel = await details()
+    const link = await panel.findByRole('link', { name: `View company intelligence for ${linked.job.companyName}` })
+    expect(link.getAttribute('href')).toBe(`/companies/${COMPANY}`)
+    expect(link.textContent).toContain('report available')
+    expect(api.calls.some((call) => call.path.startsWith('/api/v1/companies'))).toBe(false)
+  })
+
+  it('shows plain text when the recommendation has no company ID', async () => {
+    routes({ [`GET /api/v1/recommendations/${JOB_A}`]: () => json(200, H), [`GET /api/v1/jobs/${JOB_A}`]: () => json(200, jobDetail()) })
+    renderAt(`/recommendations?job=${JOB_A}`)
+    const panel = await details()
+    await panel.findByRole('heading', { name: 'Junior .NET Backend Developer', level: 2 })
+    expect(panel.queryByRole('link', { name: /View company intelligence/ })).toBeNull()
   })
 })

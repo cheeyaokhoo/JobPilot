@@ -16,7 +16,7 @@ using static JobPilot.Tests.MatchingClientTests;
 
 namespace JobPilot.Tests;
 
-public class MatchingIntegrationTests : IAsyncLifetime
+public partial class MatchingIntegrationTests : IAsyncLifetime
 {
     private const string Runs = "/api/v1/matching/runs", Recs = "/api/v1/recommendations";
     private readonly MatchingOptions settings = new() { Shortlist = 2, BatchSize = 2, Capacity = 1 };

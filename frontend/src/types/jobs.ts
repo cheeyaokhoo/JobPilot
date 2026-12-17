@@ -72,6 +72,10 @@ export interface JobSummary {
   hasEligibleApplicationUrl: boolean
   /** The signed-in user's own state for this job (Phase 4). */
   personal: PersonalState
+  /** Linked company (Phase 7B), UUID or null when the job has no company page. */
+  companyId?: string | null
+  /** UTC publication time of the company's current shared report, or null. */
+  companyReportAt?: string | null
 }
 
 export interface JobPagination {

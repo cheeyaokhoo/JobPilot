@@ -40,7 +40,8 @@ internal static class MatchingEndpoints
 
     private static async Task<IResult> Find(JobPilotDbContext db, string owner, Guid? id, CancellationToken ct)
     {
-        var run = await db.MatchingRuns.AsNoTracking().Where(x => x.UserId == owner && (id == null || x.Id == id))
+        var run = await db.MatchingRuns.AsNoTracking().Where(x => x.UserId == owner && (id == null || x.Id == id)
+            && !x.AlgorithmVersion.StartsWith(MatchingStore.DigestLedgerPrefix))
             .OrderByDescending(x => x.RequestedAt).ThenByDescending(x => x.Id).FirstOrDefaultAsync(ct);
         return run == null ? Results.NotFound() : Results.Ok(RunInfo.From(run));
     }

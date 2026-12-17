@@ -172,6 +172,277 @@ namespace JobPilot.Migrations.PostgreSql.Migrations
                     b.ToTable("UserCommuteSettings");
                 });
 
+            modelBuilder.Entity("JobPilot.Domain.Companies.Company", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IdentityKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IdentityKey")
+                        .IsUnique();
+
+                    b.ToTable("Companies");
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Companies.CompanyResearchReport", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Limited")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("CompanyId");
+
+                    b.ToTable("CompanyResearchReports");
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Companies.CompanyResearchRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Analyses")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("EstimatedUsd")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("Failure")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Fetches")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Initiator")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Searches")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("State")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId")
+                        .IsUnique()
+                        .HasFilter("\"FinishedAt\" IS NULL");
+
+                    b.ToTable("CompanyResearchRuns");
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Companies.CompanyResearchSource", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EvidenceId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Metadata")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("CompanyId", "EvidenceId");
+
+                    b.ToTable("CompanyResearchSources");
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Companies.JobCompany", b =>
+                {
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("JobId");
+
+                    b.HasIndex("CompanyId");
+
+                    b.ToTable("JobCompanies");
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Digests.DailyDigest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("DigestDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("DiscoveryCutoffAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("GeneratedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("JobCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("MatchingMode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("NewJobCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "DigestDate")
+                        .IsUnique();
+
+                    b.ToTable("DailyDigests");
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Digests.DailyDigestItem", b =>
+                {
+                    b.Property<Guid>("DailyDigestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsNew")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Rank")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("DailyDigestId", "JobId");
+
+                    b.HasIndex("JobId");
+
+                    b.HasIndex("DailyDigestId", "Rank")
+                        .IsUnique();
+
+                    b.ToTable("DailyDigestItems");
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Digests.DailyDigestRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("DigestDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("FailureCode")
+                        .HasColumnType("text");
+
+                    b.Property<string>("FallbackReason")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("PreferenceVersion")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PreparedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PreparedJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProfileFingerprint")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "DigestDate")
+                        .IsUnique()
+                        .HasFilter("\"CompletedAt\" IS NULL");
+
+                    b.HasIndex("UserId", "DigestDate", "StartedAt");
+
+                    b.ToTable("DailyDigestRuns");
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Digests.DigestPreference", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("Version")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("DigestPreferences");
+                });
+
             modelBuilder.Entity("JobPilot.Domain.Jobs.DiscoveryRun", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1303,6 +1574,92 @@ namespace JobPilot.Migrations.PostgreSql.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("JobPilot.Domain.Companies.CompanyResearchReport", b =>
+                {
+                    b.HasOne("JobPilot.Domain.Companies.Company", null)
+                        .WithOne("Report")
+                        .HasForeignKey("JobPilot.Domain.Companies.CompanyResearchReport", "CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Companies.CompanyResearchRun", b =>
+                {
+                    b.HasOne("JobPilot.Domain.Companies.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Companies.CompanyResearchSource", b =>
+                {
+                    b.HasOne("JobPilot.Domain.Companies.CompanyResearchReport", null)
+                        .WithMany("Sources")
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Companies.JobCompany", b =>
+                {
+                    b.HasOne("JobPilot.Domain.Companies.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("JobPilot.Domain.Jobs.Job", null)
+                        .WithOne("CompanyLink")
+                        .HasForeignKey("JobPilot.Domain.Companies.JobCompany", "JobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Digests.DailyDigest", b =>
+                {
+                    b.HasOne("JobPilot.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Digests.DailyDigestItem", b =>
+                {
+                    b.HasOne("JobPilot.Domain.Digests.DailyDigest", null)
+                        .WithMany("Items")
+                        .HasForeignKey("DailyDigestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("JobPilot.Domain.Jobs.Job", null)
+                        .WithMany()
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Digests.DailyDigestRun", b =>
+                {
+                    b.HasOne("JobPilot.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Digests.DigestPreference", b =>
+                {
+                    b.HasOne("JobPilot.Infrastructure.Identity.ApplicationUser", null)
+                        .WithOne()
+                        .HasForeignKey("JobPilot.Domain.Digests.DigestPreference", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("JobPilot.Domain.Jobs.DiscoveryRun", b =>
                 {
                     b.HasOne("JobPilot.Domain.Jobs.JobSource", null)
@@ -1517,6 +1874,26 @@ namespace JobPilot.Migrations.PostgreSql.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Companies.Company", b =>
+                {
+                    b.Navigation("Report");
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Companies.CompanyResearchReport", b =>
+                {
+                    b.Navigation("Sources");
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Digests.DailyDigest", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("JobPilot.Domain.Jobs.Job", b =>
+                {
+                    b.Navigation("CompanyLink");
                 });
 
             modelBuilder.Entity("JobPilot.Domain.PersonalJobs.JobApplication", b =>

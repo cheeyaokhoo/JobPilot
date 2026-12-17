@@ -45,6 +45,7 @@ public sealed class GlobalDiscoveryTests
         Assert.Equal(2, await db.JobSourceListings.CountAsync());
         Assert.Equal(2, await db.DiscoveryRuns.CountAsync());
         var job = await db.Jobs.SingleAsync();
+        Assert.Equal(job.CompanyName, (await db.JobCompanies.Include(j => j.Company).SingleAsync()).Company.Name);
         Assert.Equal(JobStatus.Unknown, job.Status); // No verified detail evidence.
         Assert.Equal("v2", job.Description);
         var jobStreetId = (await db.JobSources.SingleAsync(source => source.Code == "jobstreet")).Id;

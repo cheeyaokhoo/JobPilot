@@ -126,8 +126,8 @@ beforeEach(() => {
 describe('Job Explorer navigation and list', () => {
   it('is reachable from the main navigation and loads the default list without query keys', async () => {
     const api = routes({ 'GET /api/v1/search-profile': () => problem(404, { code: 'SEARCH_PROFILE_NOT_FOUND' }) })
-    renderAt('/')
-    fireEvent.click(await screen.findByRole('link', { name: 'Jobs' }))
+    renderAt('/search-profile')
+    fireEvent.click(await screen.findByRole('link', { name: 'Job Explorer' }))
 
     expect(await screen.findByRole('heading', { name: 'Job Explorer', level: 1 })).toBeTruthy()
     expect(await screen.findByRole('heading', { name: '2 jobs' })).toBeTruthy()

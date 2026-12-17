@@ -1,3 +1,4 @@
+import { CompanyLink } from '../../company/navigation'
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import CommuteInformation from '../../commute/components/CommuteInformation'
 import { Link } from 'react-router-dom'
@@ -119,7 +120,7 @@ function DetailContent({
           {job.title}
         </h2>
         <div className="text-sm text-slate-700">
-          <p className="font-medium">{job.companyName}</p>
+          <CompanyLink companyId={job.companyId} companyName={job.companyName} reportAt={job.companyReportAt} />
           <p className="text-slate-500">{job.location ?? 'Location not stated'}</p>
         </div>
         <div className="flex flex-wrap gap-1.5">

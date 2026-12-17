@@ -9,17 +9,31 @@ import CommuteProgress, { TEMPORARY_INSTRUCTION } from './CommuteProgress'
 /** Batch limit applied by the server: it selects up to 20 current recommendations in ranking order. */
 export const BATCH_LIMIT = 20
 
+type BatchInput = { mode: 'Recommendations' } | { mode: 'Digest'; digestId: string }
+
+interface CommuteRunPanelProps {
+  /** Defaults to the Recommendations batch. The Daily Digest passes its edition. */
+  request?: BatchInput
+  /** What the batch covers, shown under the button. */
+  description?: string
+  /** Where estimates appear after a batch. */
+  resultsHint?: string
+}
+
+const RECOMMENDATIONS: BatchInput = { mode: 'Recommendations' }
+
 /**
- * Batch commute calculation for the Recommendations page. Independent of matching:
- * neither starts the other. The server chooses the jobs; only the mode is sent.
+ * Batch commute calculation. Independent of matching: neither starts the other.
+ * The server chooses the jobs; only the mode (and Digest ID) is sent.
  */
-export default function CommuteRunPanel() {
+export default function CommuteRunPanel({ request = RECOMMENDATIONS, description, resultsHint }: CommuteRunPanelProps = {}) {
   const scope = useCommuteScope()
   if (!scope) return null
   const { settings, operation: op } = scope
   const ready = settings.status === 'ready' ? settings.settings : null
   const recoveredActive = op.phase === 'recovered' && isActiveRun(op.run)
-  const batchRunning = 'mode' in op && op.mode === 'Recommendations' && (op.phase === 'preparing' || op.phase === 'waiting')
+  const batchMode = request.mode
+  const batchRunning = 'mode' in op && op.mode === batchMode && (op.phase === 'preparing' || op.phase === 'waiting')
   const singleRunning = scope.busy && !batchRunning
   const blocked = settings.status === 'none' || (ready !== null && !ready.isEnabled)
 
@@ -53,7 +67,7 @@ export default function CommuteRunPanel() {
           </p>
         </div>
         {!batchRunning && !recoveredActive && (
-          <Button onClick={() => scope.calculate({ mode: 'Recommendations' })} disabled={scope.busy || blocked}>
+          <Button onClick={() => scope.calculate(request)} disabled={scope.busy || blocked}>
             Calculate commutes
           </Button>
         )}
@@ -61,8 +75,9 @@ export default function CommuteRunPanel() {
 
       {!batchRunning && !recoveredActive && (
         <p className="mt-2 text-xs leading-5 text-slate-500">
-          Calculates the morning driving time for your top {BATCH_LIMIT} current recommendations, in ranking order. Filters do not change
-          which jobs are included. Each calculation counts towards your daily limit and runs only when you ask.
+          {description ??
+            `Calculates the morning driving time for your top ${BATCH_LIMIT} current recommendations, in ranking order. Filters do not change which jobs are included.`}{' '}
+          Each calculation counts towards your daily limit and runs only when you ask.
           {singleRunning && ' A single-job calculation is running.'}
         </p>
       )}
@@ -88,14 +103,26 @@ export default function CommuteRunPanel() {
             <p className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">{TEMPORARY_INSTRUCTION}</p>
           </>
         )}
-        <Outcome op={op} onCancel={scope.cancel} onDismiss={scope.dismiss} />
+        <Outcome op={op} mode={batchMode} resultsHint={resultsHint} onCancel={scope.cancel} onDismiss={scope.dismiss} />
       </div>
     </section>
   )
 }
 
-function Outcome({ op, onCancel, onDismiss }: { op: CommuteOperation; onCancel: () => void; onDismiss: () => void }) {
-  if (op.phase === 'finished' && op.mode === 'Recommendations') {
+function Outcome({
+  op,
+  mode,
+  resultsHint,
+  onCancel,
+  onDismiss,
+}: {
+  op: CommuteOperation
+  mode: BatchInput['mode']
+  resultsHint?: string
+  onCancel: () => void
+  onDismiss: () => void
+}) {
+  if (op.phase === 'finished' && op.mode === mode) {
     const { run, summary } = op
     const parts = [
       `${summary.available} ${summary.available === 1 ? 'estimate' : 'estimates'}`,
@@ -114,8 +141,8 @@ function Outcome({ op, onCancel, onDismiss }: { op: CommuteOperation; onCancel: 
         </Alert>
         {summary.total > 0 && (
           <p className="text-xs text-slate-500">
-            Estimates are shown on the recommendation cards and job details. They are temporary and disappear when you leave or reload
-            this page.
+            {resultsHint ?? 'Estimates are shown on the recommendation cards and job details.'} They are temporary and disappear when you
+            leave or reload this page.
           </p>
         )}
         <Button size="sm" onClick={onDismiss}>
@@ -124,7 +151,7 @@ function Outcome({ op, onCancel, onDismiss }: { op: CommuteOperation; onCancel: 
       </div>
     )
   }
-  if (op.phase === 'failed' && op.mode === 'Recommendations') {
+  if (op.phase === 'failed' && op.mode === mode) {
     return (
       <Alert tone="error">
         {startErrorMessage[op.error]}
@@ -139,7 +166,7 @@ function Outcome({ op, onCancel, onDismiss }: { op: CommuteOperation; onCancel: 
       </Alert>
     )
   }
-  if (op.phase === 'disconnected' && op.mode === 'Recommendations') {
+  if (op.phase === 'disconnected' && op.mode === mode) {
     const active = op.run === null || isActiveRun(op.run)
     return (
       <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">

@@ -185,6 +185,36 @@ public sealed class CommuteIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DigestCommutesUseOwnedRankedMembershipAndExistingDebits()
+    {
+        await Set();
+        using var scope = Scope();
+        var db = Db(scope);
+        var digest = new JobPilot.Domain.Digests.DailyDigest
+        {
+            UserId = (await db.SearchProfiles.SingleAsync()).UserId, MatchingMode = "RuleOnly",
+            Items = Enumerable.Range(1, 20).Select(n => new JobPilot.Domain.Digests.DailyDigestItem
+            { Rank = n, JobId = Id(n), SnapshotJson = "{}" }).ToList()
+        };
+        db.Add(digest);
+        await db.SaveChangesAsync();
+        var batch = new { mode = "Digest", digestId = digest.Id };
+        using var admin = await fixture.Login("Admin");
+        await Token(admin);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync(Runs, batch)).StatusCode);
+        Task<HttpResponseMessage> Single(int n) => User.PostAsJsonAsync(Runs, new { mode = "Digest", digestId = digest.Id, jobId = Id(n) });
+        Assert.Equal(HttpStatusCode.Conflict, (await Single(21)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Single(6)).StatusCode);
+        Assert.Empty(handler.Paths);
+        Assert.NotNull(Assert.Single((await Read(await Single(1))).Items).Estimate);
+        var items = (await Read(await User.PostAsJsonAsync(Runs, batch))).Items;
+        Assert.InRange(items.Length, 1, 20);
+        Assert.DoesNotContain(items, item => item.JobId == Id(6));
+        Assert.Equal(2, await db.CommuteRuns.CountAsync());
+        Assert.DoesNotContain("meters", (await db.DailyDigestItems.FirstAsync()).SnapshotJson);
+    }
+
+    [Fact]
     public async Task DisabledDoesNotSpend()
     {
         disabled = true;
