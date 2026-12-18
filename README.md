@@ -4,6 +4,10 @@ JobPilot is a small, invitation-only, multi-user job-intelligence platform for t
 
 ## Current status
 
+**Phase 9B local readiness passed. Cloud deployment remains blocked.** PostgreSQL 17.12 passed fresh migrations, staged upgrades and a separate 131-test lane. The ordinary suites passed 637 backend and 493 frontend tests. Production serves React and the API on one HTTPS origin. Development keeps Vite and SQLite. See [results](docs/development/phase-9b-production-readiness.md), [architecture](docs/architecture/phase-9-deployment-architecture.md) and [operator guide](docs/deployment/monsterasp-deployment-guide.md).
+
+From PowerShell 7, run `./scripts/Publish-JobPilot.ps1 -Output "$HOME/JobPilotPackages/phase9b-$(Get-Date -Format yyyyMMddHHmmss)"` for a new framework-dependent IIS package. Production requires explicit hosts, PostgreSQL and persistent private Data Protection configuration. Do not deploy before the host gates are cleared.
+
 **Phase 8 — COMPLETE: SQLite Development Acceptance**
 
 [Phase 8D acceptance](docs/development/phase-8-acceptance.md) covers scheduled generation in isolated SQLite, two Chrome sessions and 1,130 passing tests. Development SQLite is verified through AddDailyDigest (14 migrations). Scheduling remains off. Production deployment is blocked pending Phase 9 verification.
@@ -28,7 +32,7 @@ The [Recommendations page](docs/api/phase-5c-personal-matching-frontend.md) show
 - **Done:** Phase 1 foundation; authentication, invitations and Admin dashboard (Phase 2A–2D.3); Search Profile API and page (2E.1–2E.3); global job model (2F); SerpApi Google Jobs channel; direct crawlers and scheduler (2G); Job Explorer API (3B) and page (3C); personal job management API (4B) and My Jobs page (4C); personal matching API (5B) and Recommendations page (5C), and SQLite integration acceptance (5D).
 - **Off by default:** live AI matching and the discovery scheduler. Check individual source settings before manual discovery.
 - **Not implemented:** MYFutureJobs (browser-only site), direct JobStreet/Indeed crawling (blocked by Cloudflare).
-- **Not verified:** PostgreSQL runtime; long-running scheduler stability.
+- **Not verified:** hosted PostgreSQL through PgBouncer and long-running scheduler stability.
 
 Full status, source table, commands and roadmap: **[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)**. Release history: [CHANGELOG.md](CHANGELOG.md).
 
@@ -62,7 +66,7 @@ Migrations are never applied at API startup. Stop the API and back up `App_Data/
 $env:ConnectionStrings__Default = "Data Source=$PWD\backend\JobPilot.API\App_Data\jobpilot.db"; dotnet ef database update --project backend/JobPilot.Migrations.Sqlite --startup-project backend/JobPilot.API --context JobPilotDbContext -- --provider Sqlite; Remove-Item Env:ConnectionStrings__Default
 ```
 
-The connection string must be set: without it the EF design-time factory targets a temporary `design.db` instead of the development database. PostgreSQL uses `backend/JobPilot.Migrations.PostgreSql` with `--provider PostgreSQL` (not yet verified against a PostgreSQL server).
+The connection string must be set: without it the EF design-time factory targets a temporary `design.db` instead of the development database. PostgreSQL uses `backend/JobPilot.Migrations.PostgreSql` with `--provider PostgreSQL` (verified locally on PostgreSQL 17.12).
 
 ### 2. Create the first Admin
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-18 — Phase 9B PostgreSQL 与生产准备
+
+首次部署已确认采用 Option A，保留本地 SQLite 历史数据，不导入云端。新增本地 PostgreSQL 集成测试和同源 IIS 发布流程。修复邀请并发、非 UTC 时间写入与公司报告读取一致性问题。生产环境显式要求 PostgreSQL、主机名和受保护的持久化密钥目录。后端 637 项、前端 493 项、单独 PostgreSQL 131 项通过。已验证本地 HTTPS 与重启解密。未部署云端，未启动 Phase 9C。[验证报告](docs/development/phase-9b-production-readiness.md)。
+
 ## 2026-12-17 — Phase 8 — COMPLETE: SQLite Development Acceptance
 
 已备份并独立验证 SQLite 开发库，应用唯一获批的 AddDailyDigest 迁移。34 张历史业务表内容不变，新增四张空表。API 启动及五个摘要操作的匿名访问检查通过。沿用 1,130 项通过的回归结果。调度仍关闭，生产部署待 Phase 9 验证。[验收记录](docs/development/phase-8-acceptance.md)

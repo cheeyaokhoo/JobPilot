@@ -55,13 +55,13 @@ public sealed class ExplorerFixture : TimeProvider, IAsyncLifetime
     public async Task InitializeAsync()
     {
         await keeper.OpenAsync();
-        var options = new DbContextOptionsBuilder<JobPilotDbContext>().UseSqlite(keeper.ConnectionString,
-            o => o.MigrationsAssembly("JobPilot.Migrations.Sqlite")).Options;
+        var cs = await IntegrationDatabase.Create(keeper.ConnectionString);
+        var options = IntegrationDatabase.Options(cs);
         await using (var setup = new JobPilotDbContext(options)) await setup.Database.MigrateAsync();
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseSetting("Database:Provider", "Sqlite");
-            b.UseSetting("ConnectionStrings:Default", keeper.ConnectionString);
+            b.UseSetting("Database:Provider", IntegrationDatabase.Provider);
+            b.UseSetting("ConnectionStrings:Default", cs);
             b.UseSetting("Discovery:Scheduler:Enabled", "false");
             b.ConfigureServices(s =>
             {
@@ -73,7 +73,8 @@ public sealed class ExplorerFixture : TimeProvider, IAsyncLifetime
         });
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<JobPilotDbContext>();
-        Assert.Contains("Mode=Memory", db.Database.GetConnectionString());
+        if (IntegrationDatabase.Postgres) await IntegrationDatabase.Verify(db, cs);
+        else Assert.Contains("Mode=Memory", db.Database.GetConnectionString());
         var manager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         foreach (var role in new[] { RoleNames.Admin, RoleNames.User })
         {

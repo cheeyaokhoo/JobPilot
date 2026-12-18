@@ -16,9 +16,7 @@ public sealed class GlobalDiscoveryTests
         var connectionString = $"Data Source=discovery-pipeline-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
         await using var keeper = new SqliteConnection(connectionString);
         await keeper.OpenAsync();
-        var options = new DbContextOptionsBuilder<JobPilotDbContext>()
-            .UseSqlite(connectionString, sqlite => sqlite.MigrationsAssembly("JobPilot.Migrations.Sqlite"))
-            .Options;
+        var options = IntegrationDatabase.Options(await IntegrationDatabase.Create(connectionString));
         await using (var setup = new JobPilotDbContext(options))
         {
             await setup.Database.MigrateAsync();
@@ -215,7 +213,7 @@ public sealed class GlobalDiscoveryTests
         var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
         await using var connection = keeper;
         await using var context = db;
-        var options = new DbContextOptionsBuilder<JobPilotDbContext>().UseSqlite(keeper).Options;
+        var options = IntegrationDatabase.Options(db.Database.GetConnectionString()!);
         var rows = new[] { ("hiredly", "RM 3000-5000 monthly"), ("ricebowl", other) };
         foreach (var (code, salary) in reverse ? rows.Reverse() : rows)
         {
@@ -243,7 +241,7 @@ public sealed class GlobalDiscoveryTests
         var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
         await using var connection = keeper;
         await using var context = db;
-        var options = new DbContextOptionsBuilder<JobPilotDbContext>().UseSqlite(keeper).Options;
+        var options = IntegrationDatabase.Options(db.Database.GetConnectionString()!);
         var raw = Listing("https://my.hiredly.com/jobs/demo", "A", "B", "KL", "C") with { ExternalJobId = "demo" };
         async Task Save(string? text, StructuredSalary? fields)
         {

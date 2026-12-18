@@ -22,6 +22,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+if (!builder.Environment.IsDevelopment()) ProductionHosting.Configure(builder);
 
 builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -354,8 +355,20 @@ await using (var scope = app.Services.CreateAsyncScope())
 
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+    app.Use(async (context, next) =>
+    {
+        if (!context.Request.IsHttps) { context.Response.StatusCode = 400; return; }
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+        await next();
+    });
+    app.UseStaticFiles();
+    ProductionHosting.MapClient(app);
+}
 app.UseRouting();
-app.UseCors("Frontend");
+if (app.Environment.IsDevelopment()) app.UseCors("Frontend");
 app.UseRateLimiter();
 app.Use(async (context, next) =>
 {
@@ -466,8 +479,8 @@ security.MapGet("/csrf-token", (HttpContext context, IAntiforgery antiforgery) =
     .Produces(StatusCodes.Status200OK);
 
 var auth = app.MapGroup("/api/v1/auth").WithTags("Authentication");
-auth.MapPost("/register", async (RegisterRequest request, JobPilotDbContext db, UserManager<ApplicationUser> users, SemaphoreSlim sqliteRedemptionGate, IOptions<InvitationCapacityOptions> capacity, HttpContext context) =>
-        await RegisterAsync(request, db, users, sqliteRedemptionGate, capacity, context.RequestAborted))
+auth.MapPost("/register", async (RegisterRequest request, JobPilotDbContext db, UserManager<ApplicationUser> users, SemaphoreSlim invitationGate, IOptions<InvitationCapacityOptions> capacity, HttpContext context) =>
+        await RegisterAsync(request, db, users, invitationGate, capacity, context.RequestAborted))
     .WithName("RegisterWithInvitation").WithSummary("Register with an invitation")
     .WithDescription("Creates a User account and consumes a valid invitation exactly once. Requires the X-XSRF-TOKEN header.")
     .Produces(StatusCodes.Status201Created).ProducesValidationProblem().Produces(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status500InternalServerError);
@@ -577,8 +590,9 @@ static async Task<IResult> CreateInvitationAsync(InviteRequest? request, HttpCon
     if (days is < 1 or > 30) return Results.ValidationProblem(new Dictionary<string, string[]> { ["expiryDays"] = ["Expiry must be between 1 and 30 days."] });
     var issuerId = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
     if (issuerId is null) return Results.Unauthorized();
-    var sqliteLock = db.Database.IsSqlite();
-    if (sqliteLock) await capacityGate.WaitAsync(context.RequestAborted);
+    // Serialize issuance and redemption on this instance before taking a
+    // serializable snapshot. PostgreSQL can abort competing snapshots with 40001.
+    await capacityGate.WaitAsync(context.RequestAborted);
     try
     {
         var now = DateTimeOffset.UtcNow;
@@ -593,7 +607,7 @@ static async Task<IResult> CreateInvitationAsync(InviteRequest? request, HttpCon
         await transaction.CommitAsync(context.RequestAborted);
         return Results.Created($"/api/v1/invitations/{invitation.Id}", new { id = invitation.Id, code, expiresAt = invitation.ExpiresAt });
     }
-    finally { if (sqliteLock) capacityGate.Release(); }
+    finally { capacityGate.Release(); }
 }
 static InvitationDetails ToInvitationDetails(InvitationProjection row, DateTimeOffset now)
 {
@@ -786,15 +800,14 @@ static RawJobListing MapSampleListing(ExtractedListing listing)
     };
 }
 
-static async Task<IResult> RegisterAsync(RegisterRequest request, JobPilotDbContext db, UserManager<ApplicationUser> users, SemaphoreSlim sqliteRedemptionGate, IOptions<InvitationCapacityOptions> capacity, CancellationToken cancellationToken)
+static async Task<IResult> RegisterAsync(RegisterRequest request, JobPilotDbContext db, UserManager<ApplicationUser> users, SemaphoreSlim invitationGate, IOptions<InvitationCapacityOptions> capacity, CancellationToken cancellationToken)
 {
     var email = request.Email?.Trim();
     if (string.IsNullOrWhiteSpace(email) || email.Length > 256 || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email) ||
         string.IsNullOrWhiteSpace(request.Password) || request.Password.Length > 128 || string.IsNullOrWhiteSpace(request.InvitationCode))
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["request"] = ["Email, password, and invitation code are required and must be valid."] });
 
-    var useSqliteGate = db.Database.IsSqlite();
-    if (useSqliteGate) await sqliteRedemptionGate.WaitAsync(cancellationToken);
+    await invitationGate.WaitAsync(cancellationToken);
     try
     {
         var now = DateTimeOffset.UtcNow;
@@ -847,7 +860,7 @@ static async Task<IResult> RegisterAsync(RegisterRequest request, JobPilotDbCont
     }
     finally
     {
-        if (useSqliteGate) sqliteRedemptionGate.Release();
+        invitationGate.Release();
     }
 }
 

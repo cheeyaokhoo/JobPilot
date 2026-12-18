@@ -60,7 +60,9 @@ public partial class MatchingIntegrationTests
         await Enable();
         using var scope = Scope();
         var db = Db(scope);
-        await db.Database.ExecuteSqlRawAsync("""
+        await db.Database.ExecuteSqlRawAsync(db.Database.IsNpgsql()
+            ? """ALTER TABLE "DailyDigestItems" ADD CONSTRAINT fail_items CHECK (false)"""
+            : """
             CREATE TRIGGER fail_items BEFORE INSERT ON DailyDigestItems
             BEGIN SELECT RAISE(ABORT, 'forced rollback'); END;
             """);
@@ -68,7 +70,9 @@ public partial class MatchingIntegrationTests
         Assert.Empty(await db.DailyDigests.ToArrayAsync());
         Assert.Empty(await db.DailyDigestItems.ToArrayAsync());
         Assert.Equal("Failed", (await Today()).GetProperty("status").GetString());
-        await db.Database.ExecuteSqlRawAsync("DROP TRIGGER fail_items");
+        await db.Database.ExecuteSqlRawAsync(db.Database.IsNpgsql()
+            ? """ALTER TABLE "DailyDigestItems" DROP CONSTRAINT fail_items"""
+            : "DROP TRIGGER fail_items");
         await Tick();
         Assert.Single(await db.DailyDigestRuns.ToArrayAsync());
         fixture.Now = Start.AddMinutes(5);
@@ -392,8 +396,10 @@ public partial class MatchingIntegrationTests
         db.Add(new DailyDigestItem { DailyDigestId = today.Id, JobId = Id(8), Rank = 1, SnapshotJson = "{}" });
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         db.ChangeTracker.Clear();
-        await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(() =>
-            db.Jobs.Where(j => j.Id == Id(1)).ExecuteDeleteAsync());
+        Task Delete() => db.Jobs.Where(j => j.Id == Id(1)).ExecuteDeleteAsync();
+        if (db.Database.IsNpgsql())
+            Assert.Equal("23503", (await Assert.ThrowsAsync<Npgsql.PostgresException>(Delete)).SqlState);
+        else await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(Delete);
     }
 
     [Theory]

@@ -20,7 +20,7 @@ namespace JobPilot.Tests;
 
 public sealed class IdentityApiTests : IAsyncLifetime
 {
-    private readonly string _connectionString = $"Data Source=jobpilot-auth-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+    private string _connectionString = $"Data Source=jobpilot-auth-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
     private SqliteConnection _keeper = null!;
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _admin = null!;
@@ -31,23 +31,25 @@ public sealed class IdentityApiTests : IAsyncLifetime
     {
         _keeper = new SqliteConnection(_connectionString);
         await _keeper.OpenAsync();
-        var options = new DbContextOptionsBuilder<JobPilotDbContext>().UseSqlite(_connectionString, x => x.MigrationsAssembly("JobPilot.Migrations.Sqlite")).Options;
+        _connectionString = await IntegrationDatabase.Create(_connectionString);
+        var options = IntegrationDatabase.Options(_connectionString);
         await using (var db = new JobPilotDbContext(options)) await db.Database.MigrateAsync();
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.ConfigureLogging(logging => logging.AddProvider(new RecordingLoggerProvider(_capturedLogs)));
             builder.ConfigureServices(services => services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero));
-            builder.UseSetting("Database:Provider", "Sqlite");
+            builder.UseSetting("Database:Provider", IntegrationDatabase.Provider);
             builder.UseSetting("ConnectionStrings:Default", _connectionString);
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string,string?>
             {
-                ["Database:Provider"] = "Sqlite",
+                ["Database:Provider"] = IntegrationDatabase.Provider,
                 ["ConnectionStrings:Default"] = _connectionString,
                 ["InvitationCapacity:MaximumUsers"] = "3"
             }));
         });
         _admin = _factory.CreateClient();
         using var scope = _factory.Services.CreateScope();
+        await IntegrationDatabase.Verify(scope.ServiceProvider.GetRequiredService<JobPilotDbContext>(), _connectionString);
         var manager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var admin = new ApplicationUser { UserName = "admin@example.test", Email = "admin@example.test", EmailConfirmed = true };
         Assert.True((await manager.CreateAsync(admin, "Admin!Password234")).Succeeded);
@@ -147,7 +149,7 @@ public sealed class IdentityApiTests : IAsyncLifetime
         using var userRevoke = await _user.SendAsync(JsonRequest(HttpMethod.Delete, $"/api/v1/invitations/{invitation!.Id}", new { }, await CsrfAsync(_user)));
         Assert.Equal(HttpStatusCode.Forbidden, userRevoke.StatusCode);
 
-        await using (var db = new JobPilotDbContext(new DbContextOptionsBuilder<JobPilotDbContext>().UseSqlite(_connectionString).Options))
+        await using (var db = new JobPilotDbContext(IntegrationDatabase.Options(_connectionString)))
         {
             var stored = await db.Invitations.SingleAsync();
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(invitation!.Code)));
@@ -471,12 +473,14 @@ public sealed class IdentityApiTests : IAsyncLifetime
     {
         // DB-001 regression: ordering by a DateTimeOffset previously failed SQLite query translation (HTTP 500).
         var baseline = new DateTimeOffset(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
+        // PostgreSQL timestamptz stores microseconds. SQLite stores 100 ns ticks.
+        var nextInstant = baseline.AddTicks(IntegrationDatabase.Postgres ? 10 : 1);
         var createdAt = new[]
         {
             baseline.AddHours(-3),
             new DateTimeOffset(2026, 11, 19, 20, 0, 0, TimeSpan.FromHours(8)), // 12:00 UTC, ties with the next row
             baseline,
-            baseline.AddTicks(1),
+            nextInstant,
             new DateTimeOffset(2026, 11, 19, 6, 0, 0, TimeSpan.FromHours(-5)), // 11:00 UTC
         };
         var ids = new List<long>();
@@ -510,7 +514,7 @@ public sealed class IdentityApiTests : IAsyncLifetime
 
         using var first = await _admin.GetAsync($"/api/v1/invitations/{ids[3]}");
         using var detail = JsonDocument.Parse(await first.Content.ReadAsStringAsync());
-        Assert.Equal(baseline.AddTicks(1), detail.RootElement.GetProperty("createdAt").GetDateTimeOffset());
+        Assert.Equal(nextInstant, detail.RootElement.GetProperty("createdAt").GetDateTimeOffset());
     }
 
     private async Task<HttpResponseMessage> RegisterAsync(string email, string code)
@@ -522,7 +526,7 @@ public sealed class IdentityApiTests : IAsyncLifetime
     private static Task<HttpResponseMessage> RegisterWithTokenAsync(HttpClient client, string email, string code, string token) =>
         client.SendAsync(JsonRequest(HttpMethod.Post, "/api/v1/auth/register", new { email, password = "New!Password234", invitationCode = code }, token));
 
-    private JobPilotDbContext NewDbContext() => new(new DbContextOptionsBuilder<JobPilotDbContext>().UseSqlite(_connectionString).Options);
+    private JobPilotDbContext NewDbContext() => new(IntegrationDatabase.Options(_connectionString));
 
     [Fact]
     public async Task RoleProvisioningIsIdempotent()

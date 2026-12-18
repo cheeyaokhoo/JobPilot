@@ -2,7 +2,7 @@
 
 ## Shape
 
-JobPilot is a single-repository modular monolith. The React client calls a separately hosted ASP.NET Core JSON API; the API, application, domain, and infrastructure projects are deployed together as one backend application. No microservices, distributed cache, or orchestration layer is introduced.
+JobPilot is a single-repository modular monolith. Development uses separate Vite and ASP.NET Core processes. In [production](phase-9-deployment-architecture.md), ASP.NET Core serves the built React client and JSON API together on one HTTPS origin. No microservices, distributed cache, or orchestration layer is introduced.
 
 ```text
 frontend (React + TypeScript + Vite)

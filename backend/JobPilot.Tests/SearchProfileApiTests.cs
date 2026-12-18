@@ -21,7 +21,7 @@ namespace JobPilot.Tests;
 
 public sealed class SearchProfileApiTests : IAsyncLifetime
 {
-    private readonly string _cs = $"Data Source=search-profile-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+    private string _cs = $"Data Source=search-profile-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
     private SqliteConnection _keeper = null!;
     private WebApplicationFactory<Program> _factory = null!;
 
@@ -29,18 +29,20 @@ public sealed class SearchProfileApiTests : IAsyncLifetime
     {
         _keeper = new SqliteConnection(_cs);
         await _keeper.OpenAsync();
-        var options = new DbContextOptionsBuilder<JobPilotDbContext>().UseSqlite(_cs, x => x.MigrationsAssembly("JobPilot.Migrations.Sqlite")).Options;
+        _cs = await IntegrationDatabase.Create(_cs);
+        var options = IntegrationDatabase.Options(_cs);
         await using (var db = new JobPilotDbContext(options)) await db.Database.MigrateAsync();
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
-            builder.UseSetting("Database:Provider", "Sqlite");
+            builder.UseSetting("Database:Provider", IntegrationDatabase.Provider);
             builder.UseSetting("ConnectionStrings:Default", _cs);
             builder.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Database:Provider"] = "Sqlite", ["ConnectionStrings:Default"] = _cs
+                ["Database:Provider"] = IntegrationDatabase.Provider, ["ConnectionStrings:Default"] = _cs
             }));
         });
         using var scope = _factory.Services.CreateScope();
+        await IntegrationDatabase.Verify(scope.ServiceProvider.GetRequiredService<JobPilotDbContext>(), _cs);
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         await RoleProvisioner.EnsureRolesAsync(roles);

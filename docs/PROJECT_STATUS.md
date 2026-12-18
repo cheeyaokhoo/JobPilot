@@ -8,9 +8,11 @@ JobPilot 是一个小型、邀请制的多用户求职情报平台（最多 10 �
 
 ## 2. 最后更新与构建结果
 
-**最后更新：2026-12-17**（Phase 8D，基于 `master` 的 `7b31b07`，未提交）
+**最后更新：2026-12-18**（Phase 9B，基于 `master` 的 `992f88f`，未提交）
 
-以下表格保留 Phase 6D 全栈验收基线。本次验证见[Phase 8D 验收与迁移记录](development/phase-8-acceptance.md)。
+以下表格保留 Phase 6D 全栈验收基线。本次验证见[Phase 9B 本地生产验证](development/phase-9b-production-readiness.md)。
+
+**Phase 9B 本地验证通过，云端部署仍受阻。** 本地 PostgreSQL 17.12 完成 13 项迁移和分段升级。后端 637 项、前端 493 项通过，另有 131 项 PostgreSQL 场景通过。已验证同源 HTTPS、登录、密钥持久化及重新发布。MonsterASP 的 HTTPS、数据库代理两段加密、权限、密钥存储、资源及备份仍须确认。已确认首次部署采用 Option A，使用空的 PostgreSQL 数据库，仅初始化结构和种子数据，不导入 SQLite 历史记录。云端操作须另行授权。未进入 Phase 9C。以下旧阶段的 PostgreSQL 标注保留当时的验证范围。
 
 **Phase 8 — COMPLETE: SQLite Development Acceptance**
 
@@ -102,7 +104,8 @@ Phase 2G.0 已完成。Phase 2G.1 已完成[设计审计](development/phase-2g-1
 | Phase 8B | 每日摘要后端 | 离线通过 | [后端报告](development/phase-8b-backend.md) |
 | Phase 8C | 每日摘要前端 | 离线及临时库浏览器验证通过 | [前端说明](api/phase-8c-daily-digest-frontend.md) |
 | Phase 8D | 每日摘要联调 | SQLite 开发验收完成 | [验收报告](development/phase-8-acceptance.md) |
-| Phase 9–10 | 部署及后续工作 | ❌ | [产品提案 §8](product/jobpilot-product-technical-proposal.md#8-development-phases) |
+| Phase 9B | PostgreSQL 与生产准备 | 本地通过，云端待验证 | [部署指南](deployment/monsterasp-deployment-guide.md) |
+| Phase 9C–10 | 部署及后续工作 | ❌ | [产品提案 §8](product/jobpilot-product-technical-proposal.md#8-development-phases) |
 
 ## 4. 职位来源
 
@@ -146,7 +149,7 @@ Phase 2G.0 已完成。Phase 2G.1 已完成[设计审计](development/phase-2g-1
 
 | 项目 | 状态 |
 |---|---|
-| PostgreSQL migration 执行和运行时（含序列化冲突 SQLSTATE 40001 处理） | ⚠️ 未验证：只验证过 SQL 生成和 model snapshot |
+| PostgreSQL migration 执行和运行时（含序列化冲突 SQLSTATE 40001 处理） | 本地通过，已修复邀请并发冲突。云端代理及其他序列化冲突仍需验证 |
 | NU1902 / NU1903 | 已修复，Identity EF Core 与传递依赖 Identity.Core 均为 10.0.16，七个项目审计无已知漏洞 |
 | 调度器长期运行的稳定性 | ⚠️ 未验证：只有单元测试，没有在长期运行的进程里跑过 |
 | 调度器只支持单一实例 | 设计限制：进程内按来源互斥，数据库检查与创建记录分开，无法保证跨进程互斥 |
@@ -163,7 +166,7 @@ Phase 2G.0 已完成。Phase 2G.1 已完成[设计审计](development/phase-2g-1
 2G.1A 已完成，2G.1B 部分完成，2H 仍为拟定阶段。产品提案 §8 的编号是：Phase 3 = 全局职位 API，Phase 5 = 个人匹配。
 
 1. **Phase 5 已验收**。其他环境仍需手动应用各自的迁移。
-2. **部署前**：PostgreSQL 运行时尚未验证，生产环境密钥限制、额度和隐私配置需单独验收。公司研究尚无获准来源，实时研究保持关闭。
+2. **部署前**：本地 PostgreSQL 运行时已验证，云端待验证，生产环境密钥限制、额度和隐私配置需单独验收。公司研究尚无获准来源，实时研究保持关闭。
 3. **Phase 2H（拟定）**：浏览器扩展，从用户自己的浏览器收录 JobStreet 职位，复用 `jobstreet.list.v1` 模板。
 4. **其他**：对齐 EF 工具版本和 Node 版本；保留跨站详情复用、ATS 覆盖和历史数据限制的待办；生产前验证 PostgreSQL 迁移、登录、邀请、档案、职位证据、事务回滚、并发和序列化失败处理，并验证长期调度。
 
@@ -190,7 +193,7 @@ dotnet user-secrets set "SerpApi:ApiKey" "<值>" --project backend/JobPilot.API
 $env:ConnectionStrings__Default = "Data Source=$PWD\backend\JobPilot.API\App_Data\jobpilot.db"; dotnet ef database update --project backend/JobPilot.Migrations.Sqlite --startup-project backend/JobPilot.API --context JobPilotDbContext -- --provider Sqlite; Remove-Item Env:ConnectionStrings__Default
 ```
 
-执行前先停止 API，并备份 `jobpilot.db`、`-wal` 和 `-shm`。PostgreSQL 用 `backend/JobPilot.Migrations.PostgreSql` 加 `--provider PostgreSQL`（⚠️ 未验证）。
+执行前先停止 API，并备份 `jobpilot.db`、`-wal` 和 `-shm`。PostgreSQL 用 `backend/JobPilot.Migrations.PostgreSql` 加 `--provider PostgreSQL`（本地验证通过，云端未执行）。
 
 **调度器**：总开关 `Discovery:Scheduler:Enabled`（默认 `false`），每个来源一个开关 `Discovery:Scheduler:Sources[].Enabled`。一个来源要真正执行，还必须在数据库里启用（`--discovery-source --code <code> --enable`）。错过的时段不会补跑。
 

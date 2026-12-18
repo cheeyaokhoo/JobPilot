@@ -185,9 +185,7 @@ internal static class SqliteDiscoveryDatabase
         var connectionString = $"Data Source=test-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
         var keeper = new SqliteConnection(connectionString);
         await keeper.OpenAsync();
-        var options = new DbContextOptionsBuilder<JobPilotDbContext>()
-            .UseSqlite(connectionString, sqlite => sqlite.MigrationsAssembly("JobPilot.Migrations.Sqlite"))
-            .Options;
+        var options = IntegrationDatabase.Options(await IntegrationDatabase.Create(connectionString));
         var db = new JobPilotDbContext(options);
         await db.Database.MigrateAsync();
         return (keeper, db);

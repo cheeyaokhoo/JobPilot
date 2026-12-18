@@ -42,12 +42,17 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, IResearchProvide
 
     public async Task<CompanyView?> Read(JobPilotDbContext db, Guid id, string owner, CancellationToken ct)
     {
+        // Both reads must see the same publication even if the worker commits between them.
+        var isolation = db.Database.IsNpgsql() ? System.Data.IsolationLevel.RepeatableRead
+            : System.Data.IsolationLevel.Serializable;
+        await using var snapshot = await db.Database.BeginTransactionAsync(isolation, ct);
         var company = await Linked(db, id).Include(x => x.Report!.Sources).SingleOrDefaultAsync(ct);
         if (company == null) return null;
         var report = company.Report;
         var last = await db.CompanyResearchRuns.AsNoTracking().Where(x => x.CompanyId == id)
             .OrderByDescending(x => x.FinishedAt == null).ThenByDescending(x => x.StartedAt).ThenByDescending(x => x.Id)
             .FirstOrDefaultAsync(ct);
+        await snapshot.CommitAsync(ct);
         var expiry = report?.PublishedAt.AddDays(7);
         var retry = last?.State == "Failed" ? last.FinishedAt?.AddDays(3) : null;
         var status = report != null ? expiry <= Now ? "Stale" : report.Limited ? "LimitedInformation" : "Available"

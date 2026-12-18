@@ -137,6 +137,7 @@ public class CompanyFlowTests
                 throw new TimeoutException();
             }
             var first = await Run("ok");
+            Assert.True(first.Report != null, first.LatestRun?.Failure);
             Assert.Equal("ReportedClaim", first.Report!.Claims.Single().Kind);
             Assert.Equal(Transport.Url, Assert.Single(first.Sources).Url);
             Assert.Equal(HttpStatusCode.OK, (await user.PostAsync(runs, null)).StatusCode);
