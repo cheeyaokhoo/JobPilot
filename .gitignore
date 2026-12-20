@@ -32,6 +32,13 @@ frontend/.env.*
 appsettings.*.local.json
 *.pfx
 *.key
+*.pubxml
+*.pubxml.user
+*.publishsettings
+*.PublishSettings
+*.publishSettings
+*.SetParameters.xml
+**/Properties/PublishProfiles/
 
 # OS
 Thumbs.db

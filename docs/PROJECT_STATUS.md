@@ -8,11 +8,11 @@ JobPilot 是一个小型、邀请制的多用户求职情报平台（最多 10 �
 
 ## 2. 最后更新与构建结果
 
-**最后更新：2026-12-18**（Phase 9B，基于 `master` 的 `992f88f`，未提交）
+**最后更新：2026-12-19**（Phase 9C，基于 `master` 的 `d6d377a`，未提交）
 
-以下表格保留 Phase 6D 全栈验收基线。本次验证见[Phase 9B 本地生产验证](development/phase-9b-production-readiness.md)。
+**Phase 9C 发布准备完成，尚未部署。** 已验证 Release 文件夹发布、React 资源、外部密钥目录及本机 PostgreSQL 13 项幂等迁移。由项目负责人手动初始化空库、导入 Visual Studio 发布配置并申请 HTTPS。见[验证报告](development/phase-9c-preparation.md)和[操作指南](deployment/monsterasp-deployment-guide.md)。以下记录保留既往验收基线。
 
-**Phase 9B 本地验证通过，云端部署仍受阻。** 本地 PostgreSQL 17.12 完成 13 项迁移和分段升级。后端 637 项、前端 493 项通过，另有 131 项 PostgreSQL 场景通过。已验证同源 HTTPS、登录、密钥持久化及重新发布。MonsterASP 的 HTTPS、数据库代理两段加密、权限、密钥存储、资源及备份仍须确认。已确认首次部署采用 Option A，使用空的 PostgreSQL 数据库，仅初始化结构和种子数据，不导入 SQLite 历史记录。云端操作须另行授权。未进入 Phase 9C。以下旧阶段的 PostgreSQL 标注保留当时的验证范围。
+**Phase 9B 本地验证通过，云端部署仍受阻。** 本地 PostgreSQL 17.12 完成 13 项迁移和分段升级。后端 637 项、前端 493 项通过，另有 131 项 PostgreSQL 场景通过。已验证同源 HTTPS、登录、密钥持久化及重新发布。服务商已确认 PgBouncer 终止 TLS 及私有目录可持久化，网站 HTTPS 与实际云端配置仍待验证。已确认首次部署采用 Option A，使用空的 PostgreSQL 数据库，仅初始化结构和种子数据，不导入 SQLite 历史记录。云端操作由负责人执行。以下旧阶段的 PostgreSQL 标注保留当时的验证范围。
 
 **Phase 8 — COMPLETE: SQLite Development Acceptance**
 
@@ -105,7 +105,8 @@ Phase 2G.0 已完成。Phase 2G.1 已完成[设计审计](development/phase-2g-1
 | Phase 8C | 每日摘要前端 | 离线及临时库浏览器验证通过 | [前端说明](api/phase-8c-daily-digest-frontend.md) |
 | Phase 8D | 每日摘要联调 | SQLite 开发验收完成 | [验收报告](development/phase-8-acceptance.md) |
 | Phase 9B | PostgreSQL 与生产准备 | 本地通过，云端待验证 | [部署指南](deployment/monsterasp-deployment-guide.md) |
-| Phase 9C–10 | 部署及后续工作 | ❌ | [产品提案 §8](product/jobpilot-product-technical-proposal.md#8-development-phases) |
+| Phase 9C | Visual Studio 发布准备 | 本机验证通过，云端未执行 | [操作指南](deployment/monsterasp-deployment-guide.md) |
+| 后续 | 云端部署及验收 | 未执行 | [产品提案 §8](product/jobpilot-product-technical-proposal.md#8-development-phases) |
 
 ## 4. 职位来源
 

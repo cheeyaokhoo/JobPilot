@@ -6,6 +6,7 @@
     <UserSecretsId>5751e3da-670b-44b7-967d-ee9ea07326ef</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="JobPilot.Tests" />
     <ProjectReference Include="..\JobPilot.Application\JobPilot.Application.csproj" />
     <ProjectReference Include="..\JobPilot.Infrastructure\JobPilot.Infrastructure.csproj" />
     <ProjectReference Include="..\JobPilot.Migrations.Sqlite\JobPilot.Migrations.Sqlite.csproj" />
@@ -15,8 +16,26 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15"><PrivateAssets>all</PrivateAssets></PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <Content Remove="Properties/PublishProfiles/**/*;**/*.publishsettings;**/*.pubxml;**/*.SetParameters.xml;**/secrets.json;private/**/*" />
+    <None Remove="Properties/PublishProfiles/**/*;**/*.publishsettings;**/*.pubxml;**/*.SetParameters.xml;private/**/*" />
     <Content Update="appsettings.*.json;App_Data/**/*;wwwroot/**/*" CopyToPublishDirectory="Never" />
     <Content Update="appsettings.Production.json" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\JobPilot.Infrastructure\Discovery\Templates\*.json" Link="Discovery\Templates\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="PublishReact" AfterTargets="ComputeFilesToPublish">
+    <PropertyGroup>
+      <FrontendRoot>$(MSBuildProjectDirectory)/../../frontend</FrontendRoot>
+    </PropertyGroup>
+    <Exec WorkingDirectory="$(FrontendRoot)" Command="npm ci" />
+    <Exec WorkingDirectory="$(FrontendRoot)" Command="npm run build -- --emptyOutDir" EnvironmentVariables="VITE_API_BASE_URL=/;NODE_ENV=production" />
+    <Error Condition="!Exists('$(FrontendRoot)/dist/index.html')" Text="React publish failed: missing index.html" />
+    <ItemGroup>
+      <ReactFiles Include="$(FrontendRoot)/dist/**/*" />
+      <ResolvedFileToPublish Include="@(ReactFiles)">
+        <RelativePath>wwwroot/%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19 — Phase 9C Visual Studio 发布准备
+
+JobPilot.API 发布时自动构建并包含 React，PowerShell 复用同一流程。密钥默认存放在站点根目录旁的 private/keys，保留证书加密。修正 PostgreSQL 公司初始化 SQL 的两处语句终止符，验证 13 项幂等迁移、重复执行及中断续跑。未连接云端。[部署指南](docs/deployment/monsterasp-deployment-guide.md)
+
 ## 2026-12-18 — Phase 9B PostgreSQL 与生产准备
 
 首次部署已确认采用 Option A，保留本地 SQLite 历史数据，不导入云端。新增本地 PostgreSQL 集成测试和同源 IIS 发布流程。修复邀请并发、非 UTC 时间写入与公司报告读取一致性问题。生产环境显式要求 PostgreSQL、主机名和受保护的持久化密钥目录。后端 637 项、前端 493 项、单独 PostgreSQL 131 项通过。已验证本地 HTTPS 与重启解密。未部署云端，未启动 Phase 9C。[验证报告](docs/development/phase-9b-production-readiness.md)。

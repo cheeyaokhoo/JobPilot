@@ -162,12 +162,12 @@ namespace JobPilot.Migrations.PostgreSql.Migrations
                 SELECT "Id", employer, identity_key FROM (
                     SELECT *, row_number() OVER (PARTITION BY identity_key ORDER BY "Id") AS position_no
                     FROM identities
-                ) ranked WHERE position_no = 1
+                ) ranked WHERE position_no = 1;
                 """);
             migrationBuilder.Sql(identities + """
 
                 INSERT INTO "JobCompanies" ("JobId", "CompanyId")
-                SELECT i."Id", c."Id" FROM identities i JOIN "Companies" c ON c."IdentityKey" = i.identity_key
+                SELECT i."Id", c."Id" FROM identities i JOIN "Companies" c ON c."IdentityKey" = i.identity_key;
                 """);
         }
 

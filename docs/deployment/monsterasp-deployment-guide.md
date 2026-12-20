@@ -1,6 +1,99 @@
-# JobPilot operator guide · local rehearsal only
+# JobPilot operator guide · Phase 9C
 
-Cloud deployment, cloud connections, purchases, migrations and data transfer are outside this approval. Use the Free plan only for a supervised smoke test after separate authorization. Read the [architecture](../architecture/phase-9-deployment-architecture.md) and [results](../development/phase-9b-production-readiness.md).
+Owner-operated deployment only. No cloud action was performed during preparation. The following steps supersede the earlier hosting assumptions in the [9B results](../development/phase-9b-production-readiness.md). Free hosting is for supervised checks. Keep schedulers off.
+
+## 1. Initialize PostgreSQL once, before publishing
+
+Option A starts clean. Stop website writers and confirm you have a backup or recovery point. In pgAdmin use your verified remote address from the database panel, SSL mode VerifyFull and a trusted certificate chain. Never assume the internal website hostname works remotely. Check the selected database, server and role against the panel. Run this separately first.
+
+```sql
+SELECT current_database(), current_user, current_schema();
+SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1;
+```
+
+Expect db88828, your assigned role, public schema and no application tables. Stop on unexpected data. Open [phase-9c-postgresql.sql](phase-9c-postgresql.sql) in Query Tool, use auto-commit and run the whole file once with no selection. Only one operator may migrate. Do not wrap it in a second transaction, pause inside a transaction or enable migrations in the publish profile. Check Messages for errors. For command-line use with a verified, securely configured connection, use `psql -X -v ON_ERROR_STOP=1 -f docs/deployment/phase-9c-postgresql.sql`.
+
+Support confirms both endpoints use transaction-mode PgBouncer with no direct access. TLS ends at the pooler. An internal pg_stat_ssl false is expected and does not validate the client connection. Use VerifyFull with the system trust store for the Let's Encrypt certificate. Do not bypass a trust or hostname error. The script uses 13 explicit transactions with history guards and anonymous DO blocks. No session advisory locks, session SET, prepared statements, temp tables or LISTEN/NOTIFY are required. Keep the connection active while executing. The pooler terminates transactions idle over five minutes. Hosted DDL permissions and proxy behavior remain untested.
+
+```sql
+SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY 1;
+SELECT count(*) FROM pg_tables WHERE schemaname = 'public';
+SELECT "Code", "IsEnabled" FROM "JobSources" ORDER BY 1;
+SELECT (SELECT count(*) FROM "Jobs") AS jobs,
+       (SELECT count(*) FROM "JobSourceListings") AS listings,
+       (SELECT count(*) FROM "Companies") AS companies,
+       (SELECT count(*) FROM "AspNetUsers") AS users;
+SELECT "Name" FROM "AspNetRoles" ORDER BY 1;
+```
+
+Expect 39 application tables including history and 13 [migration IDs in order](../development/phase-9c-preparation.md). Sources google_jobs, hiredly, indeed, jobstreet, maukerja, myfuturejobs, other and ricebowl are all disabled. Jobs, listings, companies and users are empty. Roles are initially empty. The API provisions Admin and User on first startup, without creating accounts.
+
+On failure stop, roll back an open failed transaction and reconnect. Compare the committed prefix with the expected list and inspect schema objects. Correct the cause before resuming the same reviewed file. History guards cannot repair schema drift. If unexpected objects or records exist, stop for review. Never delete history rows, clear tables or restore automatically.
+
+## 2. Configure the website privately
+
+### Windows PFX import failure after first deployment
+
+The first Web Deploy and database initialization are owner-reported complete. Do not rerun SQL. A password error during ReadCertsAndKeys differs from a failure at ImportPfx after parsing. First check the uploaded file size/hash against the intended export if available, read permission and the configured relative path. Ask support for the native HRESULT, the availability of the Microsoft Software Key Storage Provider for this worker identity and any CNG policy restrictions. Do not send keys or secrets. If support resolves native import, keep the original PFX and path. A configuration-only host fix does not need a republish.
+
+If native PFX import remains blocked, use the same certificate and private key in an encrypted PEM bundle with this revised build. Use PowerShell 7.6+ on your own trusted workstation in a private directory outside Git and publish output. Do not use Windows PowerShell 5.1. The following reads only the chosen local export, prompts privately, writes a new file with an encrypted PKCS#8 key and compares the certificate before saving. Do not paste the password into a command. Close the shell after use.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$source = (Resolve-Path -LiteralPath (Read-Host 'Local PFX filename')).Path
+$dest = [IO.Path]::ChangeExtension($source, '.pem')
+if (Test-Path -LiteralPath $dest) { throw 'Choose a fresh private directory' }
+$secret = Read-Host 'PFX password' -AsSecureString
+$cert = $rsa = $check = $stream = $null
+try {
+    $pw = [Net.NetworkCredential]::new('', $secret).Password
+    if (!$pw) { throw 'Password required' }
+    $cert = [Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadPkcs12FromFile(
+        $source, $pw, [Security.Cryptography.X509Certificates.X509KeyStorageFlags]'Exportable, EphemeralKeySet')
+    $rsa = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+    if (!$rsa) { throw 'RSA private key required' }
+    $pbe = [Security.Cryptography.PbeParameters]::new('Aes256Cbc','SHA256',200000)
+    $bundle = $cert.ExportCertificatePem() + [Environment]::NewLine + $rsa.ExportEncryptedPkcs8PrivateKeyPem($pw,$pbe)
+    $check = [Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromEncryptedPem($bundle,$bundle,$pw)
+    if (!$check.HasPrivateKey -or $check.Thumbprint -ne $cert.Thumbprint) { throw 'Certificate mismatch' }
+    $stream = [IO.File]::Open($dest,'CreateNew','Write','None')
+    $bytes = [Text.Encoding]::UTF8.GetBytes($bundle)
+    $stream.Write($bytes,0,$bytes.Length)
+} finally {
+    foreach ($item in $stream,$check,$rsa,$cert,$secret) { if ($item) { $item.Dispose() } }
+    $pw = $bundle = $bytes = $null
+}
+```
+
+1. Preserve the original PFX, password and entire private/keys directory. Do not generate a new identity. Upload the encrypted bundle privately as /private/certificates/jobpilot-dataprotection.pem. Grant the worker read-only access.
+2. Republish JobPilot.API in Release using the updated source. Keep the existing key directory and password. Change only **DataProtection__CertificatePath** to **../private/certificates/jobpilot-dataprotection.pem** and restart. Do not leave the old application serving requests with the PEM path. No migration or frontend change is needed.
+3. Check startup, HTTPS health, CSRF and authenticated session after recycle. Verify any existing protected settings still decrypt. Check that private URLs remain inaccessible. If import still fails, stop and provide support the sanitized stage and HRESULT only. Retain the original files for rollback. Do not switch to MachineKeySet, DPAPI, unencrypted keys or automatic key regeneration.
+
+### Original PFX configuration
+
+Use the runtime settings below. Set AllowedHosts to `jobpilot.doasp.net`. The website connection uses host `db88828.databaseasp.net`, port 5432 and database `db88828`. Enter the assigned username and password privately from the panel. Never send the profile or credentials to chat. If the host cannot inject private settings securely, stop before publishing.
+
+The owner reports that PostgreSQL initialization and the private PFX upload are complete. Skip initialization for this deployment. In the website's private environment settings enter these values without quotes, one per setting.
+
+```text
+DataProtection__CertificatePath=../private/certificates/jobpilot-dataprotection.pfx
+DataProtection__KeyDirectory=../private/keys
+```
+
+The second setting is optional and matches the default. Set `DataProtection__CertificatePassword` separately to the existing PFX password. Keep the password out of Git, the publish profile and web.config. Both paths resolve from the ASP.NET Core content root (the website's /wwwroot), independent of process working directory. The File Manager path /private/... is root-relative on Windows and will be rejected. Fully qualified physical paths remain supported. Do not use drive-relative paths, device paths, symbolic links or junctions.
+
+Grant the application read-only access to the PFX and create/write access for the sibling private/keys directory. Keep both outside the publish target. This RSA certificate wraps the key ring and is separate from public HTTPS. Private storage alone gives no guarantee of disk encryption. No DPAPI. Preserve the original PFX, password and ring across releases. Rebuild through Visual Studio Publish before using relative paths. Older packages require absolute paths.
+
+## 3. Visual Studio Web Deploy
+
+1. In the MonsterASP website panel confirm Web Deploy is enabled and download the website's Publish Profile into a private folder outside Git. Follow the [official Visual Studio instructions](https://help.monsterasp.net/websites/deploy/visual-studio).
+2. Open JobPilot.slnx in Visual Studio with .NET 10 web tooling, Web Deploy and Node/npm on PATH. Stop Vite first because npm ci replaces node_modules. Right-click **JobPilot.API → Publish → Import Profile**, then select the downloaded .publishSettings file. Do not publish the frontend separately.
+3. Set **Release**, net10.0, framework-dependent. Confirm the site supports the .NET 10 IIS hosting bundle. Review server `site119095.siteasp.net:8172`, IIS site `site119095`, destination `https://jobpilot.doasp.net` and mapped site root `/wwwroot`. Retain the imported endpoint. Do not append a second website root to the IIS site name.
+4. Disable database publishing, connection-string replacement, migrations and removal of extra destination files. Preview files. Only the mapped website root receives the application, web.config and nested wwwroot/assets. Never sync a parent directory or private storage. Stop on unexpected credentials, databases or deletion operations. Do not bypass Web Deploy certificate checks.
+5. Publish once. Request HTTPS activation from support for jobpilot.doasp.net if still pending. Until HTTPS works, do not log in, enter personal data or loosen cookie or redirect requirements.
+6. After activation verify the public certificate, HTTP redirect, HTTPS /api/v1/health, /login, refreshed /jobs and /daily-digest, asset loading and anonymous 401 on /api/v1/daily-digest/today. Unknown API routes and /private/keys/ must return 404. Confirm CSRF, secure cookies, login/logout and a recycle with an authorized account when available. Do not create an Admin through SQL. Confirm a supported secure bootstrap channel if console access is unavailable.
+
+Free plan limits supplied by the owner are 256 MB RAM, 1 GB database and three hours of idle time. AlwaysRunning is unavailable. Check cold starts, memory and logs. Do not rely on unattended scheduling.
 
 ## Development and PostgreSQL verification
 
@@ -51,7 +144,7 @@ Use private application environment settings. Never put live values in Git, web.
 | Database__Provider | PostgreSQL |
 | ConnectionStrings__Default | Host and port from the **local access** panel for the hosted app, dedicated database/user, private password, SSL Mode=VerifyFull, trusted CA or Root Certificate if required, Pooling=false initially, Max Auto Prepare=0, Include Error Detail=false, Log Parameters=false |
 | AllowedHosts | Exact hostname(s) separated by semicolons, no scheme, wildcard or port |
-| DataProtection__KeyDirectory | Existing private persistent writable directory outside every release |
+| DataProtection__KeyDirectory | Optional absolute or content-root-relative private directory. Default ../private/keys |
 | DataProtection__CertificatePath / DataProtection__CertificatePassword | Protected private RSA PFX path outside releases and its separately managed password |
 | Discovery__Scheduler__Enabled / DailyDigest__SchedulerEnabled | false |
 | Discovery__GoogleJobs__Enabled / Discovery__DeepSeekEnrichment__Enabled | false |
@@ -66,7 +159,7 @@ Grant only the application identity read/write access to the key directory and r
 ## Host gates and rollback
 
 1. Confirm .NET 10 ASP.NET Core Hosting Bundle and IIS in-process support, process architecture, permissions, single worker, private settings, memory and storage. Request Free HTTPS activation and verify the public certificate and HTTP redirect. Confirm recycle and idle behavior.
-2. Obtain written proxy TLS and certificate guidance for each endpoint and an approved migration route. Confirm trust chain, hostname, proxy-to-server protection, roles, limits, DDL and lock behavior. Do not use the remote endpoint on the website. Keep remote access restricted to approved maintenance.
+2. Apply the support guidance above. Confirm trust chain, hostname, roles, limits, DDL and lock behavior on the assigned endpoints. Do not use the remote endpoint on the website. Keep remote access restricted to approved maintenance.
 3. Option A is approved for the initial deployment. Obtain separate authorization for cloud access and migration. Verify the target is empty before initializing schema and seeds. Stop on unexpected data. Never clear an existing database or import SQLite history or records. Quiesce writers and take an encrypted, independently restorable PostgreSQL backup including data and schema. Retain the prior package, config inventory and key material. Review generated migration SQL. Verify target identity and privileges before applying the reviewed PostgreSQL migrations once with the migration role. Never copy SQLite history. Verify constraints, seed rows and counts. Normal startup never upgrades the schema.
 4. After approval only, replace the release while offline and preserve the key ring. Smoke-test HTTPS, health, static resources, sign-in, CSRF, owner isolation and browser refresh. Health alone does not establish database readiness. Confirm recovery after recycle, log redaction, bounded retention, working set and database growth. Keep paid features, research and schedules disabled. Do not rely on unattended execution on Free.
 5. On failure stop traffic and writers. Save sanitized diagnostics. Revert to a known compatible package only after confirming schema compatibility. Database restoration needs separate approval, a tested backup and reconciliation of intervening writes. Never automatically downgrade a live schema or overwrite keys. Free hosting requires an independently verified backup and restore process before storing real personal data.
