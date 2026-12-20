@@ -117,11 +117,10 @@ Live company research, paid integrations and unattended schedules are outside th
 
 ## Contributors and acknowledgements
 
-JobPilot was built through a **human-led, multi-AI-assisted software engineering workflow**. Chee Yao Khoo owns the project and makes the final decisions on scope, design, acceptance and deployment.
+<p align="center">
+  <img src="docs/development/ai-development-team.png" alt="JobPilot AI development team — GPT, Claude, and DeepSeek" width="450">
+</p>
 
-| Contributor | Role and contribution |
-| --- | --- |
-| Chee Yao Khoo | Project owner and maintainer. Product design, software development, technical decisions, testing and deployment. |
-| OpenAI GPT / Codex | Assisted with system architecture, backend implementation, debugging, technical planning and development coordination. [GitHub identity](https://github.com/apps/chatgpt-codex-connector) |
-| Anthropic Claude | Assisted with frontend implementation, UI/UX and integration testing. [GitHub identity](https://github.com/claude) |
-| DeepSeek | Assisted with technical research, job-data discovery and investigation of crawling and enrichment approaches. [GitHub identity](https://github.com/deepseek-ai) |
+<p align="center">
+  <em>A commemorative illustration celebrating the collaboration between GPT, Claude, and DeepSeek throughout the development of JobPilot.</em>
+</p>
