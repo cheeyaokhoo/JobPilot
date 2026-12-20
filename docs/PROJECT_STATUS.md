@@ -1,6 +1,6 @@
-# JobPilot 项目状态
+# JobPilot 历史状态与运维参考
 
-> 这是项目进度的**唯一来源**。各阶段的设计细节和验证证据在链接的文档里；这里只记录状态，不重复细节。更新任何阶段后，请同时更新本文件和 [CHANGELOG](../CHANGELOG.md)。
+> 本页保留各阶段的验收记录、来源调查和运维命令。阶段结论以当时的环境为准。现况见 [README](../README.md#current-status)，实施顺序见[开发历史](development/development-history.md)，日期与变更见 [CHANGELOG](../CHANGELOG.md)。
 
 ## 1. 概述
 
@@ -8,9 +8,11 @@ JobPilot 是一个小型、邀请制的多用户求职情报平台（最多 10 �
 
 ## 2. 最后更新与构建结果
 
-**最后更新：2026-12-19**（Phase 9C，基于 `master` 的 `d6d377a`，未提交）
+**历史基线：2026-12-19**（Phase 9C 本地发布准备）
 
-**Phase 9C 发布准备完成，尚未部署。** 已验证 Release 文件夹发布、React 资源、外部密钥目录及本机 PostgreSQL 13 项幂等迁移。由项目负责人手动初始化空库、导入 Visual Studio 发布配置并申请 HTTPS。见[验证报告](development/phase-9c-preparation.md)和[操作指南](deployment/monsterasp-deployment-guide.md)。以下记录保留既往验收基线。
+负责人随后报告首次 Web Deploy 上传和 PostgreSQL 初始化已完成，但 IIS 在证书导入时返回 500.30。证书处理修正通过本地专项验证，云端启动与冒烟测试仍待确认。见 [Phase 9C 跟进记录](development/phase-9c-preparation.md)。
+
+**Phase 9C 本地发布准备（部署前记录）。** 已验证 Release 文件夹发布、React 资源、外部密钥目录及本机 PostgreSQL 13 项幂等迁移。由项目负责人手动初始化空库、导入 Visual Studio 发布配置并申请 HTTPS。见[验证报告](development/phase-9c-preparation.md)和[操作指南](deployment/monsterasp-deployment-guide.md)。以下记录保留既往验收基线。
 
 **Phase 9B 本地验证通过，云端部署仍受阻。** 本地 PostgreSQL 17.12 完成 13 项迁移和分段升级。后端 637 项、前端 493 项通过，另有 131 项 PostgreSQL 场景通过。已验证同源 HTTPS、登录、密钥持久化及重新发布。服务商已确认 PgBouncer 终止 TLS 及私有目录可持久化，网站 HTTPS 与实际云端配置仍待验证。已确认首次部署采用 Option A，使用空的 PostgreSQL 数据库，仅初始化结构和种子数据，不导入 SQLite 历史记录。云端操作由负责人执行。以下旧阶段的 PostgreSQL 标注保留当时的验证范围。
 
@@ -78,8 +80,8 @@ Phase 2G.0 已完成。Phase 2G.1 已完成[设计审计](development/phase-2g-1
 | Phase 2（整体） | Identity 与数据基础 | 🟡 **INCOMPLETE**：缺 PostgreSQL 部署检查 | [phase-2-identity-data-design](architecture/phase-2-identity-data-design.md)、[开发提示](development/phase-2-identity-data-foundation-prompt.md) |
 | Phase 2A/B | Identity 与邀请的 migration；登录、登出、`/auth/me`、邀请 API | ✅（PostgreSQL ⚠️） | [认证 API 契约](api/phase-2-authentication-frontend-contract.md) |
 | Phase 2B.1 | 认证 / 邀请的 SQLite 测试；DB-001 邀请时间戳改存 UTC ticks | ✅ | [phase-2-identity-data-design](architecture/phase-2-identity-data-design.md) |
-| Phase 2C | 认证前端：登录、邀请注册、会话恢复 | ✅ | [README](../README.md#history) |
-| Phase 2D.2 | Admin 后台：邀请名额、列表、生成、撤销 | ✅ | [README](../README.md#history) |
+| Phase 2C | 认证前端：登录、邀请注册、会话恢复 | ✅ | [认证前端交接](api/phase-2-authentication-frontend-contract.md) |
+| Phase 2D.2 | Admin 后台：邀请名额、列表、生成、撤销 | ✅ | [开发历史](development/development-history.md) |
 | Phase 2D.3 | 后端安全加固（首个 Admin 建立、Admin 恢复、登录限流）和前端对话框加固 | ✅（PostgreSQL 40001 处理 ⚠️） | [admin-operations](security/admin-operations.md) |
 | Phase 2E.1 | Search Profile API（每个用户一份，`GET` / 全量 `PUT`） | ✅（PostgreSQL ⚠️） | [api-contract-guidelines](api/api-contract-guidelines.md) |
 | Phase 2E.2 / 2E.3 | Search Profile 前端页面；后端数值校验与 409 规则 | ✅ | [phase-2e-search-profile-frontend](api/phase-2e-search-profile-frontend.md) |
@@ -194,7 +196,7 @@ dotnet user-secrets set "SerpApi:ApiKey" "<值>" --project backend/JobPilot.API
 $env:ConnectionStrings__Default = "Data Source=$PWD\backend\JobPilot.API\App_Data\jobpilot.db"; dotnet ef database update --project backend/JobPilot.Migrations.Sqlite --startup-project backend/JobPilot.API --context JobPilotDbContext -- --provider Sqlite; Remove-Item Env:ConnectionStrings__Default
 ```
 
-执行前先停止 API，并备份 `jobpilot.db`、`-wal` 和 `-shm`。PostgreSQL 用 `backend/JobPilot.Migrations.PostgreSql` 加 `--provider PostgreSQL`（本地验证通过，云端未执行）。
+执行前先停止 API，并备份 `jobpilot.db`、`-wal` 和 `-shm`。PostgreSQL 用 `backend/JobPilot.Migrations.PostgreSql` 加 `--provider PostgreSQL`。本地验证与首次云端初始化的记录见 [Phase 9C](development/phase-9c-preparation.md)。
 
 **调度器**：总开关 `Discovery:Scheduler:Enabled`（默认 `false`），每个来源一个开关 `Discovery:Scheduler:Sources[].Enabled`。一个来源要真正执行，还必须在数据库里启用（`--discovery-source --code <code> --enable`）。错过的时段不会补跑。
 
@@ -206,3 +208,26 @@ $env:ConnectionStrings__Default = "Data Source=$PWD\backend\JobPilot.API\App_Dat
 - `bin/`、`obj/`、`backend/.tools/`、`node_modules/`
 
 这些规则都在 [`.gitignore`](../.gitignore) 里。
+
+### Node certificate setup
+
+On Windows, trust the ASP.NET development certificate with `dotnet dev-certs https --trust`. Node 24.8.0 returned proxy errors (502) here with `--use-system-ca`, including when combined with an extra PEM. The following uses only the public certificate as an extra CA for this PowerShell session. Start the API first. Use a fresh PowerShell 7 terminal in `frontend` without `--use-system-ca` or custom CA settings. The API must be serving the matching certificate at https://localhost:7241.
+
+```powershell
+dotnet dev-certs https --check --verbose
+# Enter the valid development certificate thumbprint shown above.
+$thumb = Read-Host 'Development certificate thumbprint'
+$cert = Get-Item -LiteralPath "Cert:\CurrentUser\My\$thumb" -ErrorAction Stop
+if ($cert.Subject -ne 'CN=localhost' -or !(Test-Path -LiteralPath "Cert:\CurrentUser\Root\$thumb")) { throw 'Check localhost certificate trust' }
+$pem = Join-Path $env:TEMP "jobpilot-$([guid]::NewGuid()).pem"
+try {
+    $cert.ExportCertificatePem() | Set-Content -LiteralPath $pem -Encoding ascii
+    $env:NODE_EXTRA_CA_CERTS = $pem
+    node -e "fetch('https://localhost:7241/api/v1/health').then(r=>{if(!r.ok)process.exitCode=1})"
+    if ($LASTEXITCODE) { throw 'Check the API and certificate' }
+    npm run dev
+} finally {
+    Remove-Item Env:NODE_EXTRA_CA_CERTS -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $pem -ErrorAction SilentlyContinue
+}
+```

@@ -1,6 +1,6 @@
 # JobPilot Product & Technical Proposal
 
-> **Status:** Living proposal. This document records confirmed decisions, separates recommendations from decisions, and lists unresolved questions. It describes the intended product and roadmap; it is not a claim that planned features have been implemented.
+> **Status:** Living proposal. This document records confirmed decisions, separates recommendations from decisions, and lists unresolved questions. It records the planned product and the evidence available when decisions were made. See the [README](../../README.md#current-status) for current status and the [development history](../development/development-history.md) for the implemented phase sequence.
 
 ## 1. Product purpose
 
@@ -24,7 +24,7 @@ The initial scale discussed is **2–10 users**, with an administrator inviting 
 - API style: REST over JSON. OpenAPI is the interface contract and Swagger UI is used for interactive development documentation. Frontend and backend changes should agree on the contract.
 - Keep the initial system a modular monolith. Do not introduce microservices, Kubernetes, Redis, or other infrastructure without a demonstrated need.
 - The daily digest is scheduled for **08:00**. It must publish on schedule even if commute calculations are unfinished. A pending commute result is shown as **“Calculating”** while background work continues.
-- Phase 1 established the solution structure, provider selection, Identity registration, cookie/anti-forgery support, health and CSRF endpoints, development OpenAPI/Swagger, and a minimal React shell. Phase 2 has added backend authentication/invitations and the private Search Profile API. Phase 2F adds the shared job schema and internal discovery foundation. Later work added a SerpApi Google Jobs channel and Phase 2G direct crawlers with a scheduler (all off by default). There is still no discovery API, matching, commute, digest, or company research feature. Current status: [Project status](../PROJECT_STATUS.md).
+- Phase 1 established the solution structure, provider selection, Identity registration, cookie/anti-forgery support, health and CSRF endpoints, development OpenAPI/Swagger, and a minimal React shell. Phase 2 has added backend authentication/invitations and the private Search Profile API. Phase 2F adds the shared job schema and internal discovery foundation. Later work added a SerpApi Google Jobs channel and Phase 2G direct crawlers with a scheduler (all off by default). At that checkpoint there was no discovery HTTP API, matching, commute, digest, or company research feature.
 
 ### Proposed design (not frozen)
 
@@ -132,7 +132,7 @@ Model assignment is a workflow recommendation, not a runtime product dependency 
 
 ## 8. Development phases
 
-This sequence is a planning proposal and may change as dependencies become clearer.
+This table preserves the proposed sequence and its early status snapshot. The implemented phases, including the different numbering for Phase 4 and Phase 9, are recorded in the [development history](../development/development-history.md).
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -148,7 +148,7 @@ This sequence is a planning proposal and may change as dependencies become clear
 | 9. React Frontend Integration | User-facing workflows against implemented OpenAPI contracts | Planned |
 | 10. Cloud Deployment & Testing | Production hosting, operational controls, broader validation | Planned |
 
-Phases 3–10 remain incomplete. Phase 2F establishes the bounded global job backend foundation, but must not be described as approval to crawl sources or as implementation of matching, commute, digest, company intelligence, or full product screens.
+At this planning checkpoint, Phases 3–10 remained open. Phase 2F covered the shared job backend foundation. Source approvals and user-facing features were tracked separately.
 
 ## 9. Phase 2 scope summary
 
@@ -156,7 +156,7 @@ Phase 2 is **Identity & Data Foundation**, not a general business-feature phase.
 
 The separate [Phase 2 development prompt](../development/phase-2-identity-data-foundation-prompt.md) is the execution brief. If that prompt and this proposal diverge, stop and resolve the product/architecture decision before broadening implementation.
 
-## 10. Current implementation evidence
+## 10. Implementation evidence at the Phase 2 checkpoint
 
 Phase 2F adds `Jobs`, `JobSources`, `JobSourceListings`, and `DiscoveryRuns`, plus provider-specific migrations and snapshots. The SQLite migration/schema behavior and discovery repository rules are covered by the backend test suite. Both provider snapshots report no pending model changes; PostgreSQL migration application/runtime is not verified. At Phase 2F the source adapters were disabled placeholders and no scheduled worker existed; Phase 2G later added operational adapters and a scheduler (off by default). No discovery HTTP route exists. The earlier Identity, invitation, and Search Profile implementation status is recorded in the linked architecture and development documents.
 

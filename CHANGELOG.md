@@ -1,5 +1,11 @@
 # Changelog
 
+按时间倒序记录主要变更。现况见 [README](README.md#current-status)，阶段验收见[开发历史](docs/development/development-history.md)。
+
+## Unreleased — 首次部署与冒烟测试
+
+负责人报告首次上传和 PostgreSQL 初始化完成，IIS 启动在证书导入时返回 500.30。新增明确的加密 PEM 加载选项并通过本地专项验证。托管环境复测、冒烟验收和稳定版发布仍待完成。[Phase 9C 证据](docs/development/phase-9c-preparation.md)
+
 ## 2026-12-19 — Phase 9C Visual Studio 发布准备
 
 JobPilot.API 发布时自动构建并包含 React，PowerShell 复用同一流程。密钥默认存放在站点根目录旁的 private/keys，保留证书加密。修正 PostgreSQL 公司初始化 SQL 的两处语句终止符，验证 13 项幂等迁移、重复执行及中断续跑。未连接云端。[部署指南](docs/deployment/monsterasp-deployment-guide.md)
@@ -142,8 +148,6 @@ Job Explorer 的卡片和详情可收藏、忽略、恢复和标记申请，“�
 ## 2026-12-15 — Phase 3B Job Explorer 后端
 
 新增登录后只读职位列表、详情、筛选选项。共享职位独立于个人档案，按来源证据计算有效状态、薪资质量及申请资格。支持关键词、多条件筛选、六种排序及精确分页。新增 53 项测试，后端全部 447 项通过。未改前端、数据库结构或开发库。PostgreSQL 运行时待验证。见 [前端交接](docs/api/phase-3-job-explorer-contract.md)。
-
-按阶段倒序。日期来自 migration 时间戳、文档里的日期或 git 提交日期；推断不出来的写“日期不详”。当前状态见 [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)。
 
 ## 2026-12-15 — Phase 2 最终验收
 
