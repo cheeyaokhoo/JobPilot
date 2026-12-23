@@ -30,6 +30,7 @@ public sealed class JobPilotDbContext(DbContextOptions<JobPilotDbContext> option
     public DbSet<JobSource> JobSources => Set<JobSource>();
     public DbSet<JobSourceListing> JobSourceListings => Set<JobSourceListing>();
     public DbSet<DiscoveryRun> DiscoveryRuns => Set<DiscoveryRun>();
+    public DbSet<DiscoveryScheduleSlot> DiscoveryScheduleSlots => Set<DiscoveryScheduleSlot>();
     public DbSet<DigestPreference> DigestPreferences => Set<DigestPreference>();
     public DbSet<DailyDigest> DailyDigests => Set<DailyDigest>();
     public DbSet<DailyDigestRun> DailyDigestRuns => Set<DailyDigestRun>();
@@ -45,6 +46,7 @@ public sealed class JobPilotDbContext(DbContextOptions<JobPilotDbContext> option
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<DiscoveryScheduleSlot>().HasKey(x => x.SlotUtc);
         builder.Entity<Company>().HasIndex(x => x.IdentityKey).IsUnique();
         builder.Entity<JobCompany>().HasKey(x => x.JobId);
         builder.Entity<Job>().HasOne(x => x.CompanyLink).WithOne().HasForeignKey<JobCompany>(x => x.JobId);

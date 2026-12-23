@@ -24,7 +24,7 @@ internal sealed class LocationRejected(params string[] reasons) : Exception
     public string[] Reasons { get; } = reasons;
 }
 
-public sealed class GoogleMaps(IHttpClientFactory factory, IOptions<MapsOptions> options, CommuteBudget budget, TimeProvider clock) : IMaps
+public sealed class GoogleMaps(IHttpClientFactory factory, IOptions<MapsOptions> options, CommuteBudget budget, TimeProvider clock, ValidationDiagnostics trace) : IMaps
 {
     public bool Enabled => options.Value.Enabled && !string.IsNullOrWhiteSpace(options.Value.ApiKey);
     public bool PreviewEnabled => Enabled && options.Value.PreviewEnabled;
@@ -51,7 +51,12 @@ public sealed class GoogleMaps(IHttpClientFactory factory, IOptions<MapsOptions>
         try
         {
             if (departure <= clock.GetUtcNow().UtcDateTime) throw new MapsFailure("PastDeparture");
+            if (trace.Active) trace.Sent = true;
             using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if (trace.Active) trace.Provider = (int)response.StatusCode switch
+            {
+                401 or 403 => "Denied", 429 => "Quota", _ => response.IsSuccessStatusCode ? "InvalidPayload" : "HttpError"
+            };
             if (!response.IsSuccessStatusCode) throw new MapsFailure((int)response.StatusCode switch
             {
                 401 or 403 => "Denied", 429 => "Quota", _ => "Provider"
@@ -60,7 +65,9 @@ public sealed class GoogleMaps(IHttpClientFactory factory, IOptions<MapsOptions>
             var buffer = new byte[262145];
             var n = await stream.ReadAtLeastAsync(buffer, buffer.Length, false, timeout.Token);
             if (n == buffer.Length) throw new MapsFailure("Oversized");
-            return JsonSerializer.Deserialize<JsonElement>(buffer.AsSpan(0, n));
+            var result = JsonSerializer.Deserialize<JsonElement>(buffer.AsSpan(0, n));
+            if (trace.Active && service is "Search" or "Details") trace.Provider = "OK";
+            return result;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
         catch (OperationCanceledException) { throw new MapsFailure("Timeout"); }
@@ -97,18 +104,116 @@ public sealed class GoogleMaps(IHttpClientFactory factory, IOptions<MapsOptions>
     private static bool Geography(string[] query, string[] areas) =>
         query.Length >= 2 && query.Skip(1).Any(areas.Contains) &&
         query.Skip(1).All(q => q is "MY" or "MALAYSIA" || areas.Contains(q));
+    private void ObserveAreas(JsonElement parts, IEnumerable<string> labels)
+    {
+        trace.Present = AreaKind.None;
+        var matched = labels.ToHashSet(StringComparer.Ordinal);
+        void Mark(AreaKind kind, params string[] types)
+        {
+            var names = Names(parts, types);
+            if (names.Length > 0) trace.Present |= kind;
+            if (names.Any(matched.Contains)) trace.Matched |= kind;
+        }
+        Mark(AreaKind.Locality, "locality");
+        Mark(AreaKind.Admin1, "administrative_area_level_1");
+        Mark(AreaKind.Admin2, "administrative_area_level_2");
+        Mark(AreaKind.Neighborhood, "neighborhood");
+        Mark(AreaKind.Sublocality, "sublocality", "sublocality_level_1", "sublocality_level_2",
+            "sublocality_level_3", "sublocality_level_4", "sublocality_level_5");
+    }
+
+    private bool MatchStreet(string address, JsonElement parts, string[] areas, List<string> failures)
+    {
+        // Match complete tokens against provider components, independent of comma placement.
+        var input = CommutePolicy.StreetKey(address);
+        static bool Starts(string value, string part) => value == part || value.StartsWith(part + " ", StringComparison.Ordinal);
+        var numbers = Names(parts, "street_number");
+        var number = numbers.OrderByDescending(s => s.Length).FirstOrDefault(n => Starts(input, n));
+        var routes = Names(parts, "route").Select(CommutePolicy.StreetKey);
+        var prefix = routes.Select(r => $"{number} {r}").OrderByDescending(s => s.Length)
+            .FirstOrDefault(p => Starts(input, p));
+        if (trace.Active)
+        {
+            trace.Number = ValidationDiagnostics.Check(numbers.Length > 0, number != null);
+            trace.Road = !routes.Any() ? Comparison.Missing : number == null ? Comparison.NotEvaluated :
+                ValidationDiagnostics.Check(true, prefix != null);
+            if (number == null) trace.Reasons |= numbers.Length == 0 ? Rejection.StreetNumberMissing : Rejection.StreetNumberMismatch;
+            else if (prefix == null) trace.Reasons |= trace.Road == Comparison.Missing ? Rejection.RoadMissing : Rejection.RoadMismatch;
+        }
+        if (number == null || prefix == null)
+        {
+            CommuteDiagnostics.Count(number == null ? Failure.StreetNumberMismatch : Failure.RoadMismatch);
+            // Keep independent geographic evidence for malformed addresses.
+            input = string.Join(" ", address.Split(',').Skip(1).Select(Key));
+        }
+        else input = input[prefix.Length..].Trim();
+
+        var postcodes = Regex.Matches(input, @"\b[0-9]{5}\b");
+        if (postcodes.Count > 1 || postcodes.Count == 1 && !Names(parts, "postal_code").Contains(postcodes[0].Value))
+        {
+            if (trace.Active) trace.Reasons |= trace.HasPostcode == true ? Rejection.PostalCodeMismatch : Rejection.PostalCodeMissing;
+            CommuteDiagnostics.Count(Failure.PostalCodeMismatch);
+            failures.Add("GeographicMismatch");
+        }
+        var neighborhoods = Names(parts, "neighborhood", "sublocality", "sublocality_level_1",
+            "sublocality_level_2", "sublocality_level_3", "sublocality_level_4", "sublocality_level_5");
+        var labels = areas.Concat(neighborhoods).Concat(["MY", "MALAYSIA"])
+            .Concat(postcodes.Select(p => p.Value)).OrderByDescending(s => s.Length).ToArray();
+        if (trace.Active && postcodes.Count > 0)
+            trace.Postcode = ValidationDiagnostics.Check(trace.HasPostcode == true, !trace.Reasons.HasFlag(Rejection.PostalCodeMismatch));
+        List<string>? consumed = trace.Active ? [] : null;
+        bool region = false;
+        while (input.Length > 0)
+        {
+            var label = labels.FirstOrDefault(s => Starts(input, s));
+            if (label == null) break;
+            consumed?.Add(label);
+            region |= areas.Contains(label);
+            input = input[label.Length..].TrimStart();
+        }
+        if (consumed != null)
+        {
+            ObserveAreas(parts, consumed);
+            trace.Unmatched = input.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+            trace.Geography = ValidationDiagnostics.Check(areas.Length > 0, region && input.Length == 0);
+        }
+        if (!region || input.Length != 0)
+        {
+            var neighborhood = Starts(input, "TAMAN") || areas.Any(a => input.EndsWith(" " + a, StringComparison.Ordinal));
+            if (trace.Active) trace.Reasons |= neighborhood ? Rejection.NeighborhoodUnconfirmed : Rejection.AdministrativeAreaMismatch;
+            CommuteDiagnostics.Count(neighborhood ? Failure.NeighborhoodUnconfirmed : Failure.AdministrativeAreaMismatch);
+            failures.Add("GeographicMismatch");
+        }
+        return number != null && prefix != null;
+    }
+
     public async Task<string?> Geocode(Guid run, string address, CancellationToken ct, string kind = "Workplace")
     {
         var json = await Request(run, "Geocode", 1,
             "https://maps.googleapis.com/maps/api/geocode/json?components=country:MY&address=" +
             Uri.EscapeDataString(address) + "&key=" + Uri.EscapeDataString(options.Value.ApiKey ?? ""), null, null, ct);
         var status = Text(json, "status");
+        if (trace.Active)
+        {
+            trace.Provider = status is "OK" or "ZERO_RESULTS" or "OVER_QUERY_LIMIT" or "OVER_DAILY_LIMIT" or
+                "REQUEST_DENIED" or "INVALID_REQUEST" or "UNKNOWN_ERROR" ? status : "Unknown";
+            if (status == "ZERO_RESULTS")
+            {
+                trace.Candidates = 0;
+                trace.Reasons |= Rejection.NoCandidates;
+            }
+        }
         if (status == "ZERO_RESULTS") throw new LocationRejected("NoCandidates");
         if (status != "OK") throw new MapsFailure(status switch
         {
             "OVER_QUERY_LIMIT" or "OVER_DAILY_LIMIT" => "Quota", "REQUEST_DENIED" => "Denied", _ => "Provider"
         });
         var rows = json.GetProperty("results");
+        if (trace.Active)
+        {
+            trace.Candidates = rows.GetArrayLength();
+            trace.Reasons |= trace.Candidates switch { 0 => Rejection.NoCandidates, 1 => Rejection.None, _ => Rejection.MultipleCandidates };
+        }
         if (rows.GetArrayLength() != 1) throw new LocationRejected(rows.GetArrayLength() == 0 ? "NoCandidates" : "MultipleCandidates");
         var row = rows[0];
         List<string> failures = [];
@@ -120,34 +225,121 @@ public sealed class GoogleMaps(IHttpClientFactory factory, IOptions<MapsOptions>
         var parts = row.GetProperty("address_components");
         var areas = Names(parts, "locality", "administrative_area_level_1", "administrative_area_level_2");
         var query = address.Split(',').Select(Key).ToArray();
-        if (!Geography(query, areas)) failures.Add("GeographicMismatch");
+        if (trace.Active)
+        {
+            trace.Partial = failures.Contains("AddressComponentMismatch");
+            trace.Country = !failures.Contains("GeographicMismatch");
+            trace.PlaceId = !failures.Contains("IdentityMismatch");
+            if (trace.Partial == true) trace.Reasons |= Rejection.PartialMatch;
+            if (trace.Country == false) trace.Reasons |= Rejection.CountryMismatch;
+            if (trace.PlaceId == false) trace.Reasons |= Rejection.InvalidPlaceId;
+            trace.HasNumber = Names(parts, "street_number").Length > 0;
+            trace.HasRoute = Names(parts, "route").Length > 0;
+            trace.HasPostcode = Names(parts, "postal_code").Length > 0;
+        }
+        bool numbered = kind != "Landmark" && (kind == "Workplace" || Has(row, "street_address") ||
+            Regex.IsMatch(CommutePolicy.StreetKey(address), @"^\d"));
+        bool matches = numbered && MatchStreet(address, parts, areas, failures);
+        if (!numbered && !Geography(query, areas)) failures.Add("GeographicMismatch");
         var precision = Text(row.GetProperty("geometry"), "location_type");
+        if (trace.Active)
+        {
+            trace.Precision = precision is "ROOFTOP" or "GEOMETRIC_CENTER" or "RANGE_INTERPOLATED" or "APPROXIMATE"
+                ? precision : "Unknown";
+            if (!numbered)
+            {
+                var qualifiers = query.Skip(1).Where(q => q is not ("MY" or "MALAYSIA")).ToArray();
+                ObserveAreas(parts, qualifiers);
+                // The named-place policy only accepts locality and administrative names.
+                trace.Excluded = trace.Matched & (AreaKind.Neighborhood | AreaKind.Sublocality);
+                trace.Matched &= ~trace.Excluded;
+                trace.Unmatched = qualifiers.Where(q => !areas.Contains(q)).Sum(q => q.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
+                trace.Geography = ValidationDiagnostics.Check(areas.Length > 0 && qualifiers.Length > 0, Geography(query, areas));
+                if (trace.Geography != Comparison.Matched) trace.Reasons |= Rejection.AdministrativeAreaMismatch;
+            }
+        }
         bool street = kind != "Landmark" && Has(row, "street_address", "premise", "subpremise") &&
             (precision == "ROOFTOP" || kind == "Address" && precision == "RANGE_INTERPOLATED") &&
-            Names(parts, "street_number").Any(n => Names(parts, "route").Any(r => query[0] == $"{n} {r}"));
+            matches;
         string[] buildings = ["premise", "subpremise", "apartment_building", "condominium_complex"];
         string[] targets = kind == "Landmark"
             ? [.. buildings, "shopping_mall", "train_station", "transit_station", "subway_station",
                "tourist_attraction", "point_of_interest", "establishment", "museum"] : buildings;
-        if (!street && (kind == "Workplace" || kind == "Address" && Has(row, "street_address") && !Has(row, targets)))
+        if (!street && (kind == "Workplace" || kind == "Address" && numbered))
         {
             if (!Has(row, "street_address", "premise", "subpremise")) failures.Add("UnsupportedLocationType");
             if (precision != "ROOFTOP" && !(kind == "Address" && precision == "RANGE_INTERPOLATED"))
                 failures.Add("InsufficientPrecision");
-            if (!Names(parts, "street_number").Any(n => Names(parts, "route").Any(r => query[0] == $"{n} {r}")))
+            if (!matches)
                 failures.Add("AddressComponentMismatch");
         }
         else if (!street)
         {
             if (precision is not ("ROOFTOP" or "GEOMETRIC_CENTER")) failures.Add("InsufficientPrecision");
-            if (!Has(row, targets) || Has(row, "political", "locality", "route", "postal_code"))
+            if (!Has(row, targets) || Has(row, "political", "locality", "route", "postal_code") ||
+                kind == "Landmark" && Has(row, "administrative_area_level_1", "administrative_area_level_2"))
                 failures.Add("UnsupportedLocationType");
-            if (!Names(parts, targets).Any(n => SamePlace(query[0], n, areas))) failures.Add("IdentityMismatch");
+            var names = Names(parts, targets);
+            var same = names.Any(n => SamePlace(query[0], n, areas));
+            // Only a missing name may be resolved. Never retry a contradiction or a weak geocode.
+            if (kind == "Landmark" && failures.Count == 0 && names.Length == 0 &&
+                Has(row, PublicTypes) && SamePlace(query[0], query[0], areas) &&
+                !Regex.IsMatch(query[0], @"^\d+[A-Z]? (JALAN|JLN|LORONG|PERSIARAN|LEBUHRAYA) "))
+            {
+                if (trace.Active)
+                {
+                    trace.HasName = false;
+                    trace.Name = Comparison.Missing;
+                    trace.PlacesAttempted = true;
+                }
+                try
+                {
+                    var (_, detail) = await LookupPlace(run, address, ct, id);
+                    var regions = detail.TryGetProperty("addressComponents", out var fields) && fields.ValueKind == JsonValueKind.Array
+                        ? Names(fields, "locality", "administrative_area_level_1", "administrative_area_level_2") : [];
+                    if (!Malaysian(detail, "addressComponents", "shortText") || !Geography(query, regions))
+                        throw new LocationRejected("GeographicMismatch");
+                    if (!Has(detail, PublicTypes) || Has(detail, "political", "locality", "route", "postal_code",
+                        "administrative_area_level_1", "administrative_area_level_2"))
+                        throw new LocationRejected("UnsupportedLocationType");
+                    var label = detail.TryGetProperty("displayName", out var display) && display.ValueKind == JsonValueKind.Object
+                        ? Text(display, "text") : null;
+                    if (!string.IsNullOrWhiteSpace(label)) names = [label];
+                    same = SamePlace(query[0], label, regions);
+                }
+                catch (LocationRejected rejected)
+                {
+                    if (trace.Active) trace.Reasons |= Rejection.LandmarkNameMissing;
+                    if (trace.Active)
+                        foreach (var reason in rejected.Reasons)
+                            trace.Reasons |= Enum.TryParse<Rejection>(reason, out var category) ? category : Rejection.Other;
+                    throw;
+                }
+            }
+            if (trace.Active)
+            {
+                trace.HasName = names.Length > 0;
+                if (kind == "Landmark")
+                {
+                    trace.Name = ValidationDiagnostics.Check(names.Length != 0, same);
+                    if (!same) trace.Reasons |= names.Length == 0 ? Rejection.LandmarkNameMissing : Rejection.LandmarkNameMismatch;
+                }
+                else if (!same)
+                    trace.Reasons |= names.Length == 0 ? Rejection.BuildingNameMissing : Rejection.BuildingNameMismatch;
+            }
+            if (!same) failures.Add("IdentityMismatch");
         }
+        if (trace.Active)
+            foreach (var reason in failures)
+                trace.Reasons |= Enum.TryParse<Rejection>(reason, out var category) ? category : Rejection.Other;
         if (failures.Count > 0) throw new LocationRejected(failures.Distinct().ToArray());
         return id;
     }
-    public async Task<string?> Place(Guid run, string building, CancellationToken ct)
+    private static readonly string[] PublicTypes = ["shopping_mall", "train_station", "transit_station",
+        "subway_station", "tourist_attraction", "museum", "point_of_interest", "establishment"];
+
+    private async Task<(string Id, JsonElement Detail)> LookupPlace(Guid run, string building, CancellationToken ct,
+        string? expectedId = null)
     {
         var search = await Request(run, "Search", 1, Places + ":searchText",
             new { textQuery = building, regionCode = "MY", pageSize = 2 }, "places.id,nextPageToken", ct);
@@ -156,7 +348,16 @@ public sealed class GoogleMaps(IHttpClientFactory factory, IOptions<MapsOptions>
             throw new LocationRejected("MultipleCandidates");
         var id = Text(rows[0], "id");
         if (id == null || !Regex.IsMatch(id, @"\A[A-Za-z0-9_-]{1,256}\z")) throw new LocationRejected("IdentityMismatch");
-        var detail = await Request(run, "Details", 1, Places + "/" + id, null, "addressComponents,types,displayName", ct);
+        if (expectedId != null && expectedId != id) throw new LocationRejected("IdentityMismatch");
+        var mask = expectedId == null ? "addressComponents,types,displayName" : "id,addressComponents,types,displayName";
+        var detail = await Request(run, "Details", 1, Places + "/" + id, null, mask, ct);
+        if (expectedId != null && Text(detail, "id") != expectedId) throw new LocationRejected("IdentityMismatch");
+        return (id, detail);
+    }
+
+    public async Task<string?> Place(Guid run, string building, CancellationToken ct)
+    {
+        var (id, detail) = await LookupPlace(run, building, ct);
         var name = detail.TryGetProperty("displayName", out var display) ? Text(display, "text") : null;
         var query = building.Split(',').Select(Key).ToArray();
         var areas = detail.TryGetProperty("addressComponents", out var components)

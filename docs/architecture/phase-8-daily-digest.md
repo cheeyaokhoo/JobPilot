@@ -1,5 +1,7 @@
 # Daily Digest backend
 
+Career eligibility V2 applies equally to new and additional picks, before publication and at draft revalidation. Drafts persist the matching version inside PreparedJson. When a draft lacks the current version, recheck its candidates using current rules without reusing old AI or starting a new request. Keep the prepared order and cap at 20, even when fewer qualify. Published snapshots remain immutable.
+
 The server owns the Malaysia clock. WaitingForSchedule includes a relative nextCheckSeconds until 07:45 with a minimum of 30 seconds, including while awaiting admission. A visible client chains one read per hint, then observes Preparing every ten seconds. Hidden tabs defer due reads. GET never starts the worker. See [integration evidence](../development/phase-8-acceptance.md).
 
 [HTTP contract](../api/phase-8-daily-digest-contract.md) · [Verification](../development/phase-8b-backend.md)

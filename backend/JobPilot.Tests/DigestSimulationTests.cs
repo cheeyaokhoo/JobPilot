@@ -48,7 +48,12 @@ public sealed class DigestSimulationTests : IClassFixture<ExplorerFixture>
         applied.Apply(Start.UtcDateTime);
         db.AddRange(saved, ignored, applied);
         var jobs = await db.Jobs.OrderBy(x => x.Id).ToArrayAsync();
-        foreach (var job in jobs) job.FirstDiscoveredAt = Start.AddDays(-10);
+        // Timing and per-owner history require jobs relevant to both selected careers.
+        foreach (var job in jobs)
+        {
+            job.FirstDiscoveredAt = Start.AddDays(-10);
+            job.Title = "Software Engineer / Developer";
+        }
         foreach (var job in jobs.Skip(20).Take(30)) job.FirstDiscoveredAt = Start;
         foreach (var job in jobs.Skip(300).Take(3)) job.FirstDiscoveredAt = thursday.AddHours(12);
         jobs[303].FirstDiscoveredAt = thursday.AddDays(2);

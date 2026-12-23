@@ -10,6 +10,123 @@ namespace JobPilot.Tests;
 public sealed class GoogleJobsPersistenceTests
 {
     [Theory]
+    [InlineData(false, 7, 17)]
+    [InlineData(true, 10, 10)]
+    public async Task GoogleIdentityFixturePersistsAndReplays(bool allEligible, int jobs, int listings)
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        var json = File.ReadAllText(TestRepositoryPaths.Fixture("backend", "JobPilot.Tests", "Fixtures",
+            "SerpApi", "google_jobs_software_engineer.json"));
+        if (allEligible)
+        {
+            var fixture = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            var results = fixture["jobs_results"]!.AsArray();
+            for (var i = 0; i < results.Count; i++)
+                results[i]!["apply_options"] = new System.Text.Json.Nodes.JsonArray(
+                    new System.Text.Json.Nodes.JsonObject { ["title"] = "Example", ["link"] = $"https://careers.example.org/jobs/{i}" });
+            json = fixture.ToJsonString();
+        }
+        var http = new StubHttpMessageHandlerFactory(request => StubHttpMessageHandlerFactory.Json(HttpStatusCode.OK,
+            request.RequestUri!.AbsolutePath == "/account.json"
+                ? """{"searches_per_month":250,"plan_searches_left":249,"total_searches_left":249,"this_month_usage":1,"last_hour_searches":0}"""
+                : json));
+        var adapter = new SerpApiGoogleJobsAdapter(http, Microsoft.Extensions.Options.Options.Create(new SerpApiOptions { ApiKey = "mock" }));
+        var service = new GoogleJobsDiscoveryService(new JobDiscoveryRepository(db), adapter,
+            Settings with { ExcludedApplicationDomains = new GoogleJobsOptions().EffectiveExcludedApplicationDomains });
+        var first = await service.RunAsync();
+        Assert.Equal((10, jobs, 10 - jobs, 0), (first.JobsDiscovered, first.JobsCreated, first.JobsSkipped, first.Errors));
+        var replay = await service.RunAsync();
+        Assert.Equal((0, jobs, 0), (replay.JobsCreated, replay.JobsUpdated, replay.Errors));
+        Assert.Equal(jobs, await db.JobCompanies.CountAsync());
+        var ids = await db.JobSourceListings.Select(x => x.DiscoveryChannelJobId).ToListAsync();
+        Assert.Equal(listings, ids.Count);
+        Assert.All(ids, id => Assert.Matches("^sha256:v1:[0-9a-f]{64}$", id!));
+    }
+
+    private static RawGoogleJob Candidate(string id, int route) => GroupedJob() with
+    {
+        GoogleJobId = id,
+        ApplicationLinks = [new GoogleJobApplicationLink { SourceCode = "other", Url = $"https://careers.example.org/jobs/{route}" }]
+    };
+
+    [Fact]
+    public async Task GoogleIdentityBoundsAndReservedInputStayDistinct()
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        var source = await db.JobSources.SingleAsync(x => x.Code == "google_jobs");
+        var repo = new JobDiscoveryRepository(db);
+        var prefix = new string('a', 200);
+        var raw = prefix + "鱼";
+        var encoded = "sha256:v1:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw)));
+        var adapter = new FakeGoogleJobsAdapter();
+        adapter.Jobs.AddRange([Candidate(prefix, 1), Candidate(raw, 2), Candidate(prefix + "x", 3), Candidate(encoded, 4)]);
+        var result = await repo.RunChannelAsync(source, adapter, Settings, default);
+        Assert.Equal(4, result.JobsCreated);
+        var ids = await db.JobSourceListings.Select(x => x.DiscoveryChannelJobId).ToListAsync();
+        Assert.Contains(prefix, ids);
+        Assert.Contains(encoded, ids);
+        Assert.Equal(4, ids.Distinct().Count());
+        Assert.All(ids, id => Assert.InRange(id!.Length, 1, 200));
+        var changed = new FakeGoogleJobsAdapter();
+        changed.Jobs.AddRange([Candidate(raw, 5), Candidate(encoded, 6)]);
+        Assert.Equal(2, (await repo.RunChannelAsync(source, changed, Settings, default)).JobsUpdated);
+        Assert.Equal(4, await db.Jobs.CountAsync());
+    }
+
+    [Fact]
+    public async Task LegacySqliteGoogleIdMatchesEvenWithNewRoute()
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        var source = await db.JobSources.SingleAsync(x => x.Code == "google_jobs");
+        var repo = new JobDiscoveryRepository(db);
+        var raw = new string('z', 748);
+        var adapter = new FakeGoogleJobsAdapter();
+        adapter.Jobs.Add(Candidate(raw, 1));
+        await repo.RunChannelAsync(source, adapter, Settings, default);
+        await db.JobSourceListings.ExecuteUpdateAsync(s => s.SetProperty(x => x.DiscoveryChannelJobId, raw));
+        var changed = new FakeGoogleJobsAdapter();
+        changed.Jobs.Add(Candidate(raw, 2));
+        Assert.Equal(1, (await repo.RunChannelAsync(source, changed, Settings, default)).JobsUpdated);
+        await repo.RunChannelAsync(source, adapter, Settings, default);
+        Assert.Single(await db.Jobs.ToListAsync());
+        Assert.Equal(2, await db.JobSourceListings.CountAsync());
+        Assert.All(await db.JobSourceListings.AsNoTracking().ToListAsync(), x => Assert.StartsWith("sha256:v1:", x.DiscoveryChannelJobId));
+    }
+
+    [Fact]
+    public async Task GoogleIdentityFailureReportsOnlyMetadataAndRecovers()
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        var source = await db.JobSources.SingleAsync(x => x.Code == "google_jobs");
+        if (db.Database.IsSqlite())
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TRIGGER reject_long BEFORE INSERT ON JobSourceListings WHEN length(NEW.SourcePostedText)>100
+                BEGIN SELECT RAISE(ABORT, 'private-value'); END;
+                """);
+        var adapter = new FakeGoogleJobsAdapter();
+        adapter.Jobs.Add(Candidate("private-id", 1) with { PostedText = "private-value" + new string('x', 100) });
+        adapter.Jobs.Add(Candidate("valid", 2));
+        var result = await new JobDiscoveryRepository(db).RunChannelAsync(source, adapter, Settings, default);
+        Assert.Equal(DiscoveryRunStatus.PartialFailure, result.Status);
+        var run = await db.DiscoveryRuns.AsNoTracking().SingleAsync();
+        Assert.Contains(run.Id.ToString(), run.ErrorSummary);
+        Assert.Contains("google_jobs", run.ErrorSummary);
+        Assert.Contains("DbUpdateException", run.ErrorSummary);
+        Assert.Contains("EF length JobSourceListing.SourcePostedText=113/100", run.ErrorSummary);
+        Assert.DoesNotContain("private", run.ErrorSummary);
+        if (IntegrationDatabase.Postgres) Assert.Contains("SQLSTATE=22001", run.ErrorSummary);
+        Assert.Single(await db.Jobs.ToListAsync());
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task FailedGoogleUnitRollsBackAndNextResultCommits(bool failAfterListing)

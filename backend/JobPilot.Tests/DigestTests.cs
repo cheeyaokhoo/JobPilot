@@ -250,6 +250,69 @@ public partial class MatchingIntegrationTests
     }
 
     [Fact]
+    public async Task DigestCareerGateAppliesToNewAndAdditionalPicksWithoutFilling()
+    {
+        await Enable();
+        using var scope = Scope();
+        var db = Db(scope);
+        var jobs = await db.Jobs.OrderBy(x => x.Id).ToArrayAsync();
+        foreach (var job in jobs)
+        {
+            job.Title = "Content Producer";
+            job.Description = "Interview a software engineer about C# and edit videos.";
+            job.FirstDiscoveredAt = job.Id.CompareTo(Id(30)) < 0 ? Start : Start.AddDays(-10);
+        }
+        // Even-numbered listings above 20 are stale in ExplorerFixture.
+        var ids = new[] { 21, 23, 25, 41, 43 }.Select(Id).ToHashSet();
+        var wanted = jobs.Where(j => ids.Contains(j.Id)).ToArray();
+        foreach (var job in wanted)
+        {
+            job.Title = "Software Engineer";
+            job.Description = "Develop software using C#.";
+        }
+        await db.SaveChangesAsync();
+        await Tick();
+        await Tick();
+        var report = await db.DailyDigests.Include(d => d.Items).SingleAsync();
+        Assert.Equal(5, report.JobCount);
+        Assert.Equal(3, report.NewJobCount);
+        Assert.Equal(wanted.Select(x => x.Id).Order(), report.Items.Select(x => x.JobId).Order());
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task DigestRechecksLegacyPreparedScoresButPreservesPublishedJson()
+    {
+        fixture.Now = Start.AddMinutes(-15);
+        await Enable();
+        using var scope = Scope();
+        var db = Db(scope);
+        var old = new DailyDigest { UserId = owner, DigestDate = DigestTime.At(Start).Date.AddDays(-1),
+            MatchingMode = "RuleOnly", DiscoveryCutoffAt = Start.AddDays(-2).UtcDateTime,
+            Items = [new() { JobId = Id(3), Rank = 1, SnapshotJson = "{\"legacy\":true}" }] };
+        db.Add(old);
+        await db.SaveChangesAsync();
+        await Tick();
+        var run = await db.DailyDigestRuns.SingleAsync();
+        var draft = System.Text.Json.Nodes.JsonNode.Parse(run.PreparedJson!)!.AsArray();
+        foreach (var pick in draft)
+        {
+            pick!.AsObject().Remove("PolicyVersion");
+            pick["Score"]!["MatchScore"] = 999;
+        }
+        run.PreparedJson = draft.ToJsonString();
+        await db.SaveChangesAsync();
+        fixture.Now = Start;
+        await Tick();
+        db.ChangeTracker.Clear();
+        var reports = await db.DailyDigests.Include(x => x.Items).OrderBy(x => x.DigestDate).ToArrayAsync();
+        Assert.Equal("{\"legacy\":true}", Assert.Single(reports[0].Items).SnapshotJson);
+        Assert.Equal(20, reports[1].Items.Count);
+        Assert.All(reports[1].Items, item =>
+            Assert.InRange(JsonDocument.Parse(item.SnapshotJson).RootElement.GetProperty("MatchScore").GetDouble(), 0, 100));
+    }
+
+    [Fact]
     public async Task DigestCutoffExclusionPriorityAndEmpty()
     {
         await Enable();

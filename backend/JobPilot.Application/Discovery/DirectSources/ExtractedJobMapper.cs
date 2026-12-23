@@ -36,6 +36,7 @@ public static class ExtractedJobMapper
             Url = candidate.Url,
             CardApplicationUrl = identityMatches ? candidate.CardApplicationUrl : null,
             DetailApplicationUrl = document.Get("applicationUrl"),
+            Workplace = identityMatches ? WorkplaceEvidence.Extract(document) : null,
             Location = CombineLocation(document.Get("location"), document.Get("region")),
             DescriptionHtml = CombineDescription(document.Get("description"), document.Get("requirements")),
             StructuredSalary = StructuredSalary.Create(document.Get("salaryMin"), document.Get("salaryMax"),

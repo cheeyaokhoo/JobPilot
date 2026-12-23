@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace JobPilot.Infrastructure.Matching;
 
-internal record Pick(Guid JobId, string Fingerprint, bool IsNew, Assessment Score);
+internal record Pick(Guid JobId, string Fingerprint, bool IsNew, Assessment Score, string? PolicyVersion = null);
 
 public sealed partial class MatchingStore
 {
@@ -66,7 +66,7 @@ public sealed partial class MatchingStore
         var scored = preliminary.Select(x => semantic.TryGetValue(x.Candidate.Job.Id, out var ai)
             ? new Ranked(x.Candidate, Policy.Evaluate(profile, x.Candidate, options, ai)) : x);
         return Prioritize(scored.Where(x => Qualified(x.Score)), previous).Take(40)
-            .Select(x => new Pick(x.Candidate.Job.Id, x.Candidate.Fingerprint, x.Candidate.Job.FirstDiscoveredAt > previous, x.Score))
+            .Select(x => new Pick(x.Candidate.Job.Id, x.Candidate.Fingerprint, x.Candidate.Job.FirstDiscoveredAt > previous, x.Score, options.Version))
             .ToArray();
     }
 
@@ -74,6 +74,16 @@ public sealed partial class MatchingStore
     {
         var current = (await Candidates(owner, profile, picks.Select(x => x.JobId).ToArray(), ct))
             .ToDictionary(x => x.Job.Id);
-        return picks.Where(x => current.TryGetValue(x.JobId, out var c) && c.Fingerprint == x.Fingerprint).Take(20).ToArray();
+        List<Pick> selected = [];
+        foreach (var pick in picks)
+        {
+            if (!current.TryGetValue(pick.JobId, out var c) || c.Fingerprint != pick.Fingerprint) continue;
+            // Prepared drafts can survive a deployment. Never reuse old AI or touch published snapshots.
+            var ai = pick.PolicyVersion == options.Version && pick.Score.AnalysisMode == "Hybrid" ? pick.Score.Evidence : null;
+            var score = Policy.Evaluate(profile, c, options, ai);
+            if (Qualified(score)) selected.Add(pick with { Score = score, PolicyVersion = options.Version });
+            if (selected.Count == 20) break;
+        }
+        return selected.ToArray();
     }
 }

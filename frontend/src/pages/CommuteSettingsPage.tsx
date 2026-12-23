@@ -133,11 +133,19 @@ export default function CommuteSettingsPage() {
     return !window.confirm(DISCARD_PROMPT)
   })
 
+  function cancelCheck() {
+    validateAbort.current?.abort()
+    validateAbort.current = null
+    setValidating(false)
+  }
+
   function update(patch: Partial<CommuteSettingsInput>) {
     setDraft((current) => ({ ...current, ...patch }))
     if ('address' in patch || 'kind' in patch) {
       // A changed location is no longer the one that was validated.
-      if (validation || validationError) setCheckOutdated(true)
+      if (validating || validation || validationError) setCheckOutdated(true)
+      cancelCheck()
+      setNotice(null)
       setValidation(null)
       setValidationError(null)
     }
@@ -188,6 +196,7 @@ export default function CommuteSettingsPage() {
     if (validating || !saved || dirty) return
     const origin = { address: saved.address, kind: saved.kind }
     setValidating(true)
+    setValidation(null)
     setValidationError(null)
     setCheckOutdated(false)
     const controller = new AbortController()
@@ -211,8 +220,10 @@ export default function CommuteSettingsPage() {
               : startErrorMessage[kind],
       )
     } finally {
-      if (validateAbort.current === controller) validateAbort.current = null
-      if (mounted.current) setValidating(false)
+      if (validateAbort.current === controller) {
+        validateAbort.current = null
+        if (mounted.current) setValidating(false)
+      }
     }
   }
 
@@ -223,6 +234,7 @@ export default function CommuteSettingsPage() {
     try {
       await deleteCommuteSettings()
       if (!mounted.current) return
+      cancelCheck()
       setSaved(null)
       setDraft({ ...DEFAULTS })
       setValidation(null)
@@ -313,7 +325,8 @@ export default function CommuteSettingsPage() {
                         name="origin-kind"
                         value={kind}
                         checked={draft.kind === kind}
-                        onChange={() => update({ kind })}
+                        disabled={saving || deleting}
+                        onChange={() => update({ kind, address: '' })}
                         className="sr-only"
                       />
                       {kind === 'Address' ? 'Residential address' : 'Nearby public landmark'}
@@ -330,6 +343,8 @@ export default function CommuteSettingsPage() {
                   type="text"
                   value={draft.address}
                   maxLength={300}
+                  disabled={saving || deleting}
+                  placeholder={draft.kind === 'Address' ? 'Enter your residential address' : 'Enter a public landmark and city'}
                   autoComplete="off"
                   spellCheck={false}
                   onChange={(event) => update({ address: event.target.value })}

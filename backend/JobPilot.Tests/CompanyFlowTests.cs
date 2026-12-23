@@ -40,13 +40,14 @@ public class CompanyFlowTests
             Location = i switch { 3 => "Elsewhere", 4 => null, _ => "Ijok" }
         }).ToArray();
         db.AddRange(jobs);
-        db.JobSourceListings.Add(new()
+        var historical = new JobPilot.Domain.Jobs.JobSourceListing
         {
             Id = Guid.NewGuid(), JobId = jobs[5].Id, JobSourceId = (await db.JobSources.FirstAsync()).Id,
             OriginalTitle = "Role", OriginalCompanyName = "Other", OriginalLocation = "Ijok", OriginalUrl = "https://fixture.example/job",
             ContentHash = "test"
-        });
+        };
         await db.SaveChangesAsync();
+        await HistoricalListing.Insert(db, historical);
         await db.Database.MigrateAsync();
         var initial = await db.JobCompanies.AsNoTracking().ToDictionaryAsync(x => x.JobId, x => x.CompanyId);
         Assert.Equal(5, initial.Values.Distinct().Count());

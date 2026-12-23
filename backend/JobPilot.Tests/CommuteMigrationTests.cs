@@ -13,6 +13,37 @@ namespace JobPilot.Tests;
 
 public class CommuteMigrationTests
 {
+    [Fact]
+    public async Task WorkplaceUpgradeRetainsHistoricalListing()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
+        await connection.OpenAsync();
+        await using var db = new JobPilotDbContext(new DbContextOptionsBuilder<JobPilotDbContext>()
+            .UseSqlite(connection, x => x.MigrationsAssembly("JobPilot.Migrations.Sqlite")).Options);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261221060312_AddDiscoveryScheduleSlots");
+        var job = new Job { Id = Guid.NewGuid(), Title = "Demo", CompanyName = "Example", NormalizedTitle = "demo", NormalizedCompanyName = "example" };
+        db.Add(job);
+        await db.SaveChangesAsync();
+        var source = await db.JobSources.FirstAsync(s => s.Code == "hiredly");
+        var id = Guid.NewGuid();
+        var at = DateTimeOffset.UtcNow;
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO JobSourceListings (Id,JobId,JobSourceId,OriginalTitle,OriginalCompanyName,OriginalUrl,ContentHash,
+                FirstSeenAt,LastSeenAt,CreatedAt,UpdatedAt,SourceStatus,OriginalLocation)
+            VALUES ({id},{job.Id},{source.Id},'Demo','Example','https://example.test/job','hash',{at},{at},{at},{at},0,'Mock City')
+            """);
+        await db.Database.MigrateAsync();
+        var row = await db.JobSourceListings.SingleAsync();
+        Assert.Equal(id, row.Id);
+        Assert.Equal("Mock City", row.OriginalLocation);
+        Assert.Null(row.WorkplaceEvidenceJson);
+        Assert.False(db.Database.HasPendingModelChanges());
+        using var check = connection.CreateCommand();
+        check.CommandText = "PRAGMA integrity_check";
+        Assert.Equal("ok", check.ExecuteScalar());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

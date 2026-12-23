@@ -29,7 +29,7 @@ each provider migration assembly):
 | Column | Purpose |
 |---|---|
 | `DiscoveryChannel` | Records the discovery channel (`serpapi_google_jobs`) so the same listing can be identified as channel-discovered even though its `JobSource` is JobStreet/Indeed/etc. |
-| `DiscoveryChannelJobId` | The SerpApi/Google job id, kept for later queries and for deterministic re-run matching. |
+| `DiscoveryChannelJobId` | Bounded Google identity for deterministic re-run matching (see BUG-005 below). |
 | `SourcePostedText` | Raw relative posting text (`"3 days ago"`) while the converted UTC value lives in `SourcePublishedAt`. |
 | `OriginalSalaryText` | Raw salary string (`"RM 180K–RM 300K a year"`) while normalized values live on `Job`. |
 | `DetailEnrichedAt` | Last enrichment attempt, used for the "not tried in the last X days" rule and failure back-off. |
@@ -41,10 +41,32 @@ index on `(DiscoveryChannel, DiscoveryChannelJobId)` supports re-run matching. T
 job/listing table; normalization, deduplication, status recalculation, and `DiscoveryRun` reporting
 reuse the Phase 2F pipeline.
 
-SQLite keeps UTC `DateTimeOffset` values as integer ticks (existing convention); PostgreSQL keeps
-native `timestamp with time zone`. Both provider model snapshots were regenerated; SQLite migration
-application is verified by tests and on the development database, PostgreSQL SQL generation is
-verified but runtime application remains unverified (no PostgreSQL server in this environment).
+SQLite keeps UTC `DateTimeOffset` values as integer ticks. PostgreSQL uses native `timestamp with time zone`.
+
+### BUG-005 — Google identity storage
+
+The adapter retains the provider response. Persistence trims surrounding whitespace and treats blank IDs as absent.
+Ordinary IDs up to 200 UTF-16 code units retain their value. Longer IDs, IDs containing NUL and IDs matching
+the reserved pattern `^sha256:v1:[0-9a-f]{64}$` are stored as `sha256:v1:` followed by the lowercase hexadecimal
+SHA-256 digest of the complete trimmed UTF-8 value. Hashing an incoming digest-shaped string prevents it from
+matching the unrelated job whose stored digest it resembles. The digest cannot recover the original value.
+
+Lookup uses this key within the discovery channel, then existing source IDs and canonical URLs.
+SQLite also checks the old oversized raw key, even when the application route changes. Revisiting a legacy listing
+converts its oversized key in the candidate transaction. Other listings remain untouched. A historical short ID
+that already has the exact reserved shape is ambiguous without a schema discriminator. Such a raw input relies on
+source-link evidence for legacy matching and never uses its literal value as an alternative digest lookup.
+The existing index and 200-character column require no migration.
+
+### BUG-006 — Persistence diagnostics
+
+Google candidate failures retain the run ID, source, exception types and available PostgreSQL SQLSTATE and
+schema identifiers. Only database-reported names use the `pg.` prefix. `EF length` describes an observed
+string length in Unicode scalar values versus the configured maximum on an affected entry. It does not
+establish which column triggered the database exception. Summaries omit failed values, exception text,
+SQL and parameters. Existing limits are 500 characters per fragment and 1,900 per combined summary.
+The [Google persistence tests](../../backend/JobPilot.Tests/GoogleJobsPersistenceTests.cs) exercise mocked
+SerpApi results on both providers through the [PostgreSQL test selection](../../scripts/Test-PostgreSql.ps1).
 
 ## Discovery flow and source attribution
 

@@ -186,6 +186,18 @@ public sealed class TemplateDrivenExtractor
             url = EvaluateField(urlStrategies, context);
         }
 
+        // A scalar field strategy selects the first hit. Never stitch together different offices.
+        if (fields.ContainsKey("streetAddress"))
+        {
+            var postings = context.States.JsonLdJobPostings;
+            static bool Multiple(JsonElement node) => node.ValueKind == JsonValueKind.Array &&
+                (node.GetArrayLength() != 1 || Multiple(node[0]));
+            var locations = postings.SelectMany(p => JsonPathExpression.Parse("jobLocation").Select(p)).ToArray();
+            var addresses = postings.SelectMany(p => JsonPathExpression.Parse("jobLocation.address").Select(p)).ToArray();
+            if (postings.Count > 1 || locations.Length > 1 || locations.Any(Multiple) ||
+                addresses.Length > 1 || addresses.Any(Multiple))
+                fields["workplaceConflict"] = "true";
+        }
         return new ExtractedDocument(fields, url);
     }
 

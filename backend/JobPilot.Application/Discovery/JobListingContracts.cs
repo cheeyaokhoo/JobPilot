@@ -12,6 +12,8 @@ public sealed record RawJobListing
     public required string CompanyName { get; init; }
     public string? ExternalJobId { get; init; }
     public string? Url { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public WorkplaceEvidence? Workplace { get; init; }
     public string? Location { get; init; }
     public string? DescriptionHtml { get; init; }
     // Keep the existing display field in the content-hash payload.

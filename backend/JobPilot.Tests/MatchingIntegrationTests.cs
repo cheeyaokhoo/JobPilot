@@ -103,6 +103,10 @@ public partial class MatchingIntegrationTests : IAsyncLifetime
         owner = p.UserId;
         p.MinimumSalary = 3000;
         p.Keywords.Add(new() { Keyword = "Engineer" });
+        // The shared Explorer seeds use a list of tools and "Lead" as titles for these two IDs.
+        // Give the matching, budget and cutoff fixtures an explicit occupation.
+        await db.Jobs.Where(j => j.Id == ExplorerFixture.Id(1) || j.Id == ExplorerFixture.Id(2))
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.Title, j => j.Title + " Engineer"));
         p.Skills.Add(new() { SkillName = "C#" });
         p.WorkArrangements.Add(new() { Type = WorkArrangement.Hybrid });
         p.EmploymentTypes.Add(new() { Type = EmploymentType.FullTime });

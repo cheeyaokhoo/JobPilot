@@ -44,7 +44,7 @@ public sealed class MatchingOptions
         && MaxOutputTokens is >= 256 and <= 8192
         && Endpoint is "https://api.deepseek.com/chat/completions" or "https://api.deepseek.com/v1/chat/completions"
         && new[] { Model, Algorithm, Prompt, Schema }.All(x => x != null && Regex.IsMatch(x, @"\A[\w.-]{1,80}\z"));
-    public string Version => Policy.Hash(new { Revision = 2, Algorithm, EffectiveWeights, MinimumCoverage, CacheDays });
+    public string Version => Policy.Hash(new { Revision = 2, CareerPolicy.Version, Algorithm, EffectiveWeights, MinimumCoverage, CacheDays });
 }
 
 public sealed record Preferences(string[] Roles, string[] Excluded, string[] Skills, string[] Locations,
@@ -124,6 +124,7 @@ public static class Policy
 
     public static Assessment Evaluate(Preferences p, Candidate c, MatchingOptions options, Analysis? semantic = null)
     {
+        var career = CareerPolicy.Classify(p, c);
         var j = c.Job;
         var title = Normalize(j.Title);
         var text = title + " " + Normalize(c.Description ?? "");
@@ -141,7 +142,7 @@ public static class Policy
             dimensions.Add(new(name, weights[dimensions.Count], rule, ai, value,
                 !applicable ? "NotApplicable" : value == null ? "Unknown" : "Known"));
         }
-        Add("Role", p.Roles.Length > 0, p.Roles.Any(k => Contains(title, k)) ? 100 :
+        Add("Role", p.Roles.Length > 0, career == CareerRelevance.Relevant || p.Roles.Any(k => Contains(title, k)) ? 100 :
             p.Roles.Any(k => Contains(text, k)) ? 60 : 0, semantic?.RoleMatch);
         Add("Skill", p.Skills.Length > 0, evidence.Length == 0 ? null :
             100 * evidence.Sum(x => x.Weight * x.Credit) / evidence.Sum(x => x.Weight), semantic?.SkillMatch);
@@ -160,7 +161,9 @@ public static class Policy
 
         var available = dimensions.Where(d => d.Score.HasValue).Sum(d => d.Weight);
         var coverage = available / 100d;
-        double? score = available == 0 ? null : dimensions.Sum(d => d.Weight * d.Score.GetValueOrDefault()) / available;
+        if (career == CareerRelevance.Uncertain && semantic != null) career = CareerPolicy.Classify(p, c, semantic);
+        double? score = available == 0 || career != CareerRelevance.Relevant ? null :
+            dimensions.Sum(d => d.Weight * d.Score.GetValueOrDefault()) / available;
         var hybrid = dimensions.Any(x => x.Ai.HasValue);
         var analysis = hybrid ? semantic! : new Analysis(null, null, null, exact, related, missing,
             evidence.Length == 0 ? ["Skill requirements unclear"] : [],

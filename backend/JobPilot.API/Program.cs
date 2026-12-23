@@ -235,7 +235,7 @@ if (runAllRequested || sourceToggleRequested || aggregatorReportRequested)
     var outcomes = await opsServices.GetRequiredService<JobPilot.Infrastructure.Discovery.Scheduling.DiscoveryRunAllService>()
         .RunAllAsync(only, maxRequests, cancel.Token);
     foreach (var outcome in outcomes)
-        Console.WriteLine($"{outcome.Code}: status={outcome.Status} {outcome.Message}");
+        Console.WriteLine(JobPilot.Infrastructure.Discovery.Scheduling.DiscoveryRunAllService.SafeSummary(outcome));
     Environment.ExitCode = outcomes.Any(outcome => outcome.Status == nameof(DiscoveryRunStatus.Failed)) ? 2 : 0;
     return;
 }
@@ -352,6 +352,9 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     await RoleProvisioner.EnsureRolesAsync(scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>());
 }
+
+app.Services.GetRequiredService<RuntimeIdentity>().LogStartup(typeof(Program).Assembly,
+    app.Services.GetRequiredService<ILogger<RuntimeIdentity>>());
 
 app.UseExceptionHandler();
 app.UseHttpsRedirection();

@@ -153,6 +153,7 @@ public sealed partial class MatchingStore(JobPilotDbContext db, IJobExplorer exp
             foreach (var item in ordered)
             {
                 var c = item.Candidate;
+                if (!item.Score.MatchScore.HasValue && !CareerPolicy.CanResolve(p, c)) continue;
                 var input = SemanticInput.Prepare(p, c, out var reason);
                 if (reason != null) log.LogDebug("Matching input preparation: {Reason}", reason);
                 if (input == null) continue;

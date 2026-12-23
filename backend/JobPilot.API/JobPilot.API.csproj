@@ -7,6 +7,9 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="JobPilot.Tests" />
+    <!-- A commit alone cannot identify local, unpublished edits. Stamp each API compilation. -->
+    <AssemblyMetadata Include="BuildId" Value="$([System.Guid]::NewGuid())" />
+    <AssemblyMetadata Include="BuildUtc" Value="$([System.DateTime]::UtcNow.ToString('o'))" />
     <ProjectReference Include="..\JobPilot.Application\JobPilot.Application.csproj" />
     <ProjectReference Include="..\JobPilot.Infrastructure\JobPilot.Infrastructure.csproj" />
     <ProjectReference Include="..\JobPilot.Migrations.Sqlite\JobPilot.Migrations.Sqlite.csproj" />

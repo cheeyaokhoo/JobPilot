@@ -64,8 +64,16 @@ public static class CommutePolicy
     }
 
     public static string Normalize(string s) => Regex.Replace(s.Trim(), @"\s+", " ").ToUpperInvariant();
+    public static string StreetKey(string value)
+    {
+        var key = Regex.Replace(value.ToUpperInvariant(), @"[^\p{L}\p{N}]+", " ").Trim();
+        key = Regex.Replace(key, @"^NO\s*(?=\d)", "");
+        key = Regex.Replace(key, @"\bJLN\b", "JALAN");
+        return Regex.Replace(key, @"\b([0-9]{5})(?=\p{L})", "$1 ");
+    }
+
     public static bool Precise(string address) => address.Length is >= 8 and <= 300 &&
-        Regex.IsMatch(address, @"\b(jalan|lorong|persiaran|lebuhraya|menara|tower|plaza|wisma|building|mall|kompleks|klcc)\s+\S+|\S+\s+(tower|mall|building)\b", RegexOptions.IgnoreCase)
+        Regex.IsMatch(address, @"\b(jalan|jln\.?|lorong|persiaran|lebuhraya|menara|tower|plaza|wisma|building|mall|kompleks|klcc)\s+\S+|\S+\s+(tower|mall|building)\b", RegexOptions.IgnoreCase)
         && !Regex.IsMatch(address, @"https?:|@|[\r\n<>;|]|\b(ignore|instructions|prompt|or|and|registered|branch|headquarters|hq|near|multiple)\b", RegexOptions.IgnoreCase);
 
     public static string[] Explicit(Job job)
@@ -73,7 +81,7 @@ public static class CommutePolicy
         var addresses = Regex.Matches(job.Description ?? "", @"(?im)^[ \t]*(?:workplace|work location|work address)[ \t]*:[ \t]*([^\r\n]+)")
             .Select(m => m.Groups[1].Value.Trim()).Where(Precise).ToList();
         if (job.Location is { } location && Precise(location)) addresses.Add(location);
-        return addresses.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return addresses.DistinctBy(StreetKey).ToArray();
     }
 
     public static bool Trust(Office o, string company, string region, DateTime now) =>

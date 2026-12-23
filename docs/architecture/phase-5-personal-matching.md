@@ -8,13 +8,15 @@ Only an enabled owner Search Profile can initiate work. The API resolves Identit
 
 Explorer summaries reuse JobLifecycle, ApplicationLinks and listing salary evidence. Recheck before publication and again on reads. A read snapshot filters by owner, fingerprints, expiry and eligibility before ranking, target selection, user filters and paging. Missing or disabled profiles return an empty collection. Job text is loaded in bulk and Explorer summaries in batches of 500, with no per-row SQL. CPU and memory still grow with catalogue size.
 
-## Rules version 2
+## Rules version 2 and career eligibility V2
+
+CareerPolicy classifies each profile/job pair before a final score can be issued. Title phrases work across occupations. Small English role families, action/object phrases and conflicting duty checks provide additional evidence. Ambiguous candidates need independent supporting duties and validated semantic RoleMatch of at least 80 to resolve. A missing target or uncorroborated mention cannot pass. Unresolved and irrelevant rows have no final score, rank or grade. Explorer visibility is unchanged. The career version participates in both numeric and semantic fingerprints.
 
 MatchingOptions validates seven nonnegative integer weights totalling 100. Dimension values range from 0 to 100. Empty preferences are NotApplicable. Unknown evidence and NotApplicable both contribute no weight. YearsOfExperience is nullable and experience stays Unknown without explicit evidence on both sides.
 
 | Dimension | Weight | Calculation |
 |---|---:|---|
-| Role | 25 | Any include phrase in title 100, otherwise in title and description text 60, otherwise 0 |
+| Role | 25 | Rule-qualified career or explicit title phrase 100, otherwise phrase in combined text 60, otherwise 0. A dimension alone cannot qualify a job. |
 | Skill | 30 | 100 × sum of importance weight × credit / sum of importance weights for distinct evidence. No recognized terms means unknown |
 | Salary | 15 | Reliable only, same currency and period. Inclusive overlap 100, proven disjoint 0. An open range needs an endpoint inside the requested bounds or proof of disjointness, otherwise unknown |
 | Location | 10 | Explicit preferred city phrase, or state when city is absent, 100. Other free text unknown. No country inference, geocoding or distance |

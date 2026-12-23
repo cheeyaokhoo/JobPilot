@@ -85,8 +85,9 @@ public sealed class CommuteWorker(IServiceScopeFactory scopes, TimeProvider cloc
                 await using var scope = scopes.CreateAsyncScope();
                 await scope.ServiceProvider.GetRequiredService<Commutes>().Execute(ticket, signal.Token);
             }
-            catch (Exception)
+            catch (Exception error)
             {
+                if (error is DbUpdateException or System.Data.Common.DbException) CommuteDiagnostics.Record(error);
                 try
                 {
                     await using var scope = scopes.CreateAsyncScope();

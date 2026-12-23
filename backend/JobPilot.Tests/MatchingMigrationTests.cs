@@ -29,7 +29,7 @@ public class MatchingMigrationTests
         db.Jobs.Add(job);
         db.Users.Add(new ApplicationUser { Id = "user", UserName = "fixture" });
         db.SearchProfiles.Add(new() { UserId = "user", Skills = [new() { SkillName = "C#" }] });
-        db.JobSourceListings.Add(new()
+        var historical = new JobPilot.Domain.Jobs.JobSourceListing
         {
             Id = Guid.NewGuid(),
             JobId = job.Id,
@@ -38,25 +38,26 @@ public class MatchingMigrationTests
             OriginalCompanyName = "Demo",
             OriginalUrl = "https://example.test/",
             ContentHash = "hash"
-        });
+        };
         var personal = new UserJob { UserId = "user", JobId = job.Id };
         personal.Apply(DateTime.UtcNow);
         personal.Application!.Interviews.Add(new JobInterview());
         db.Add(personal);
         await db.SaveChangesAsync();
+        await HistoricalListing.Insert(db, historical);
         db.ChangeTracker.Clear();
-        async Task<string> Snapshot() => JsonSerializer.Serialize(new
+        async Task<string> Snapshot(bool legacy = false) => JsonSerializer.Serialize(new
         {
             Users = await db.Users.AsNoTracking().ToListAsync(),
             Profiles = await db.SearchProfiles.AsNoTracking().Include(x => x.Skills).ToListAsync(),
             Jobs = await db.Jobs.AsNoTracking().ToListAsync(),
-            Listings = await db.JobSourceListings.AsNoTracking().ToListAsync(),
+            Listings = await (legacy ? HistoricalListing.BeforeUpgrade(db) : db.JobSourceListings.AsNoTracking()).ToListAsync(),
             Rows = await db.UserJobs.AsNoTracking().ToListAsync(),
             Apps = await db.JobApplications.AsNoTracking().ToListAsync(),
             History = await db.JobApplicationStatusHistory.AsNoTracking().ToListAsync(),
             Rounds = await db.JobInterviews.AsNoTracking().ToListAsync()
         });
-        var before = await Snapshot();
+        var before = await Snapshot(upgrade);
         await db.Database.MigrateAsync();
         Assert.Equal(before, await Snapshot());
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());

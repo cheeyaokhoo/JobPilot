@@ -81,7 +81,10 @@ public static class DependencyInjection
         services.Configure<MapsOptions>(configuration.GetSection("GoogleMaps"));
         services.AddHttpClient("commute-google").RemoveAllLoggers()
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
-        services.AddSingleton<IMaps, GoogleMaps>();
+        // One scope per worker ticket. Validation observations never cross runs.
+        services.AddSingleton<RuntimeIdentity>();
+        services.AddScoped<ValidationDiagnostics>();
+        services.AddScoped<IMaps, GoogleMaps>();
         services.AddSingleton<IOfficeResearch, OfflineOnlyResearch>();
         services.AddSingleton<CommuteBudget>();
         services.AddScoped<Workplaces>();

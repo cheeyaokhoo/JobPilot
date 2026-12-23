@@ -32,6 +32,9 @@
         { "strategy": "jsonld", "path": "jobLocation.address.addressLocality" },
         { "strategy": "json", "path": "NEXT:$.props.pageProps.job.stateRegion" }
       ],
+      "streetAddress": [ { "strategy": "jsonld", "path": "jobLocation.address.streetAddress" } ],
+      "postalCode": [ { "strategy": "jsonld", "path": "jobLocation.address.postalCode" } ],
+      "addressCountry": [ { "strategy": "jsonld", "path": "jobLocation.address.addressCountry.name" }, { "strategy": "jsonld", "path": "jobLocation.address.addressCountry" } ],
       "region": [ { "strategy": "jsonld", "path": "jobLocation.address.addressRegion" } ],
       "description": [
         { "strategy": "json", "path": "NEXT:$.props.pageProps.job.description" },

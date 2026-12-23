@@ -8,12 +8,85 @@ using JobPilot.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace JobPilot.Tests;
 
 public sealed class DiscoverySchedulerTests
 {
+    private sealed class Capture : Microsoft.Extensions.Logging.ILogger<DiscoverySchedulerService>
+    {
+        public readonly System.Collections.Concurrent.ConcurrentQueue<string> Lines = new();
+        public readonly TaskCompletionSource Scheduled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel level) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel level, Microsoft.Extensions.Logging.EventId id,
+            TState state, Exception? error, Func<TState, Exception?, string> formatter)
+        {
+            Assert.Null(error);
+            Lines.Enqueue(formatter(state, null));
+            if (id.Id == 6822) Scheduled.TrySetResult();
+        }
+    }
+
+    private sealed class ParkedClock(DateTimeOffset now) : ISchedulerClock
+    {
+        public DateTimeOffset UtcNow => now;
+        public Task DelayAsync(TimeSpan delay, CancellationToken ct) => Task.Delay(Timeout.Infinite, ct);
+    }
+
+    [Theory]
+    [InlineData(false, false, 0, "Disabled")]
+    [InlineData(true, true, 0, "InvalidConfiguration")]
+    [InlineData(true, false, 599, "OfferLatest")]
+    [InlineData(true, false, 600, "OfferLatest")]
+    [InlineData(true, false, 601, "OutsideRecoveryWindow")]
+    [InlineData(true, false, 9240, "OutsideRecoveryWindow")]
+    public async Task SchedulerDiagnostics(bool enabled, bool invalid, int seconds, string decision)
+    {
+        var log = new Capture();
+        var identity = new JobPilot.Infrastructure.RuntimeIdentity();
+        var settings = new DiscoverySchedulerOptions { Enabled = enabled,
+            Times = invalid ? ["PRIVATE_SENTINEL"] : ["18:00", "12:00", "18:00"] };
+        await using var services = new ServiceCollection().AddScoped<JobPilotDbContext>(_ =>
+            throw new InvalidOperationException("PRIVATE_SENTINEL")).BuildServiceProvider();
+        using var worker = new DiscoverySchedulerService(services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(settings), new ParkedClock(Utc(12, 10).AddSeconds(seconds)), log, identity);
+        await worker.StartAsync(default);
+        if (invalid || !enabled) await worker.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10));
+        else await log.Scheduled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await worker.StopAsync(default);
+        Assert.Contains(log.Lines, s => s.Contains("Decision=" + decision));
+        Assert.Contains(log.Lines, s => s.Contains("Scheduler shutdown"));
+        Assert.All(log.Lines, s =>
+        {
+            Assert.Contains(identity.InstanceId.ToString(), s);
+            Assert.DoesNotContain("PRIVATE_SENTINEL", s);
+        });
+        if (invalid || !enabled) return;
+        Assert.Contains(log.Lines, s => s.Contains("Times=12:00:00, 18:00:00") && s.Contains("Tolerance=00:10:00"));
+        Assert.Contains(log.Lines, s => s.Contains("PreviousUtc=2026-12-12T10:00:00"));
+        Assert.Equal(decision == "OfferLatest", log.Lines.Any(s => s.Contains("Claim=Attempt")));
+        Assert.Equal(decision == "OfferLatest", log.Lines.Any(s => s.Contains("DatabaseClaimFailure")));
+    }
+
+    [Theory]
+    [InlineData(null, null, "12:00,18:00")]
+    [InlineData("15:15", "15:15", "15:15")]
+    [InlineData(null, "15:15", "12:00,15:15")]
+    [InlineData("15:15", null, "15:15,18:00")]
+    public void SchedulerLayeredTimes(string? first, string? second, string expected)
+    {
+        var overrides = new Dictionary<string, string?>();
+        if (first != null) overrides["Times:0"] = first;
+        if (second != null) overrides["Times:1"] = second;
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { ["Times:0"] = "12:00", ["Times:1"] = "18:00" }).AddInMemoryCollection(overrides).Build();
+        Assert.Equal(expected, string.Join(",", config.Get<DiscoverySchedulerOptions>()!.ToSettings().LocalTimes.Select(t => t.ToString("HH:mm"))));
+    }
+
     private static readonly TimeZoneInfo KualaLumpur = DiscoveryScheduleSettings.ResolveTimeZone("Asia/Kuala_Lumpur");
     private static readonly IReadOnlyList<TimeOnly> NoonAndSix = DiscoveryScheduleSettings.ParseTimes(["18:00", "12:00"]);
 
@@ -63,7 +136,7 @@ public sealed class DiscoverySchedulerTests
     };
 
     [Fact]
-    public async Task EarlyWakeWaitsAgainAndRestartDoesNotReplayEvenInsideTolerance()
+    public async Task EarlyWakeWaitsAgainAndRestartOffersOnlyTheLatestEligibleSlot()
     {
         var clock = new FakeClock(Utc(12, 3, 59));
         clock.ExtraSleep.Enqueue(TimeSpan.FromSeconds(-1));
@@ -73,7 +146,7 @@ public sealed class DiscoverySchedulerTests
             using var stop = new CancellationTokenSource();
             await new DiscoverySchedulerLoop(Settings(), clock).RunAsync((slot, _) =>
             {
-                Assert.Equal(slot, clock.UtcNow);
+                Assert.InRange(clock.UtcNow - slot, TimeSpan.Zero, Settings().MissedRunTolerance);
                 slots.Add(slot);
                 stop.Cancel();
                 return Task.CompletedTask;
@@ -85,7 +158,25 @@ public sealed class DiscoverySchedulerTests
         await OneSlot();
         clock.UtcNow = Utc(13, 4, 11);
         await OneSlot();
-        Assert.Equal([Utc(12, 4), Utc(12, 10), Utc(13, 10)], slots);
+        Assert.Equal([Utc(12, 4), Utc(12, 4), Utc(13, 10)], slots);
+    }
+
+    [Theory]
+    [InlineData(0, 4)]
+    [InlineData(10, 4)]
+    [InlineData(11, 10)]
+    public async Task StartupHonoursInclusiveTolerance(int minutes, int expectedHour)
+    {
+        var clock = new FakeClock(Utc(12, 4, minutes));
+        using var stop = new CancellationTokenSource();
+        DateTimeOffset? offered = null;
+        await new DiscoverySchedulerLoop(Settings(), clock).RunAsync((slot, _) =>
+        {
+            offered = slot;
+            stop.Cancel();
+            return Task.CompletedTask;
+        }, stop.Token);
+        Assert.Equal(Utc(12, expectedHour), offered);
     }
 
     [Theory]
@@ -251,6 +342,58 @@ public sealed class DiscoverySchedulerTests
         Assert.True(other.MayRun);
     }
 
+    [Fact]
+    public void TemporaryScheduleReplacesBothDefaultsAndDiagnosticsExcludeRawText()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Discovery:Scheduler:Enabled"] = "true",
+            ["Discovery:Scheduler:Times:0"] = "13:11",
+            ["Discovery:Scheduler:Times:1"] = "13:11"
+        }).Build();
+        var settings = config.GetSection("Discovery:Scheduler").Get<DiscoverySchedulerOptions>()!.ToSettings();
+        Assert.True(settings.Enabled);
+        Assert.Equal(new TimeOnly(13, 11), Assert.Single(settings.LocalTimes));
+        Assert.Equal("unknown: status=Failed", DiscoveryRunAllService.SafeSummary(new("private", "Failed", "sensitive")));
+        Assert.Equal("hiredly: status=Skipped (source or provider policy)",
+            DiscoveryRunAllService.SafeSummary(new("hiredly", "Skipped", "sensitive")));
+    }
+
+    [Fact]
+    public async Task RestartCannotReplayAnAllDisabledSlotEvenAfterSourceActivation()
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        var adapter = new RecordingDirectAdapter("hiredly");
+        var options = new DiscoverySchedulerOptions
+        {
+            Enabled = true, Times = ["12:00", "18:00"], Sources = [new() { Code = "hiredly" }]
+        };
+        await using var services = RunAllServices(db, options, adapter);
+        var clock = new FakeClock(Utc(12, 4, 5));
+        DiscoverySchedulerService Worker() => new(services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(options), clock, NullLogger<DiscoverySchedulerService>.Instance);
+        await Worker().RunSlotAsync(Utc(12, 4), default);
+        var claim = await db.DiscoveryScheduleSlots.AsNoTracking().SingleAsync();
+        Assert.Equal("Skipped", claim.Status);
+        Assert.Equal(1, claim.Skipped);
+        Assert.Equal(0, claim.Eligible);
+        Assert.NotNull(claim.FinishedUtc);
+        var source = await db.JobSources.SingleAsync(x => x.Code == "hiredly");
+        source.IsEnabled = true;
+        await db.SaveChangesAsync();
+        await Worker().RunSlotAsync(Utc(12, 4), default);
+        Assert.Equal(0, adapter.Calls);
+        Assert.Empty(await db.DiscoveryRuns.ToListAsync());
+        clock.UtcNow = Utc(12, 10);
+        await Worker().RunSlotAsync(clock.UtcNow, default);
+        await Worker().RunSlotAsync(clock.UtcNow, default);
+        Assert.Equal(1, adapter.Calls);
+        Assert.Single(await db.DiscoveryRuns.ToListAsync());
+        Assert.Equal(2, await db.DiscoveryScheduleSlots.CountAsync());
+    }
+
     private sealed class RecordingDirectAdapter(string code, bool operational = true) : IDirectJobSourceAdapter
     {
         public int Calls;
@@ -281,6 +424,7 @@ public sealed class DiscoverySchedulerTests
     private static ServiceProvider RunAllServices(JobPilotDbContext db, DiscoverySchedulerOptions options, params IDirectJobSourceAdapter[] adapters)
     {
         var services = new ServiceCollection();
+        services.AddSingleton(db);
         var repository = new JobDiscoveryRepository(db);
         services.AddSingleton<IDirectSourceDiscoveryRepository>(repository);
         services.AddSingleton<IDiscoveryRunGuard>(repository);

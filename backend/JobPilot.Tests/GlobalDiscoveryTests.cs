@@ -10,6 +10,35 @@ namespace JobPilot.Tests;
 
 public sealed class GlobalDiscoveryTests
 {
+    [Theory]
+    [InlineData("hiredly", "https://my.hiredly.com/jobs/demo")]
+    [InlineData("ricebowl", "https://www.ricebowl.my/job/123456-demo")]
+    [InlineData("maukerja", "https://www.maukerja.my/job/123456-demo")]
+    public async Task WorkplaceRediscoveryKeepsIdentityAndRejectsConflicts(string code, string url)
+    {
+        var (keeper, db) = await SqliteDiscoveryDatabase.CreateAsync();
+        await using var connection = keeper;
+        await using var context = db;
+        var source = await db.JobSources.SingleAsync(x => x.Code == code);
+        var repo = new JobDiscoveryRepository(db);
+        var raw = Listing(url, "A", "B", "Mock City", "C");
+        var evidence = new WorkplaceEvidence("55, Jln Mock 1/2", "Mock City", "Mock State", "00000", "MY");
+        foreach (var item in new WorkplaceEvidence?[] { null, evidence, null, evidence with { Street = "Mock City" },
+            evidence with { Country = null, Region = null } })
+            await repo.PersistAsync(source, [raw with { Workplace = item }], [], false, default);
+        var first = await db.JobSourceListings.AsNoTracking().SingleAsync();
+        Assert.Equal("Mock City", (await db.Jobs.SingleAsync()).Location);
+        Assert.Equal(evidence, WorkplaceEvidence.Read(first.WorkplaceEvidenceJson));
+        Assert.NotNull(evidence.Destination());
+        Assert.Null((evidence with { Street = "HQ 55 Jalan Mock" }).Destination());
+        Assert.Null((evidence with { Street = "55 Jalan Mock registered office" }).Destination());
+        await repo.PersistAsync(source, [raw with { Workplace = evidence with { Street = "56 Jalan Mock" } }], [], false, default);
+        var last = await db.JobSourceListings.AsNoTracking().SingleAsync();
+        Assert.Equal(first.Id, last.Id);
+        Assert.Equal(first.ContentHash, last.ContentHash);
+        Assert.True(WorkplaceEvidence.Read(last.WorkplaceEvidenceJson)!.Conflict);
+    }
+
     [Fact]
     public async Task DiscoveryUpsertsSourceIdentityAndLinksOnlyExactCrossSourceMatches()
     {

@@ -9,6 +9,23 @@ namespace JobPilot.Tests;
 public sealed class DirectSourceTemplateTests
 {
     [Fact]
+    public void MultipleOfficesCannotBeJoinedOrReplacedByCompanyAddress()
+    {
+        var adapter = DirectSourceFixtures.Hiredly(new FixtureFetcher());
+        const string html = """
+            <html><script type="application/ld+json">
+            {"@type":"JobPosting","title":"Role","description":"Example",
+             "hiringOrganization":{"name":"Company","address":{"streetAddress":"55 Jalan HQ"}},
+             "jobLocation":[{"address":{"addressLocality":"City A"}},
+                            {"address":{"streetAddress":"55 Jalan Mock","addressLocality":"City B"}}]}
+            </script></html>
+            """;
+        var listing = adapter.ExtractDetail(html, new DirectSourceCandidate(DirectSourceFixtures.HiredlyAveryUrl, null, null)).Listing!;
+        Assert.True(listing.Workplace!.Conflict);
+        Assert.Null(listing.Workplace.Destination());
+    }
+
+    [Fact]
     public void HiredlyListTemplateExtractsThirtyCardsPerPageWithoutOverlap()
     {
         var adapter = DirectSourceFixtures.Hiredly(new FixtureFetcher());
@@ -60,6 +77,9 @@ public sealed class DirectSourceTemplateTests
     {
         var adapter = DirectSourceFixtures.Hiredly(new FixtureFetcher());
         var listing = adapter.ExtractDetail(DirectSourceFixtures.Read("hiredly-detail-avery.html"), new DirectSourceCandidate(DirectSourceFixtures.HiredlyAveryUrl, null, null)).Listing!;
+        Assert.NotNull(listing.Workplace?.Street);
+        Assert.NotNull(listing.Workplace.PostalCode);
+        Assert.NotNull(listing.Workplace.Country);
         Assert.Equal("Internship HR", listing.Title);
         Assert.Equal(JobEmploymentType.Internship, JobListingNormalizer.Normalize(listing).EmploymentType);
     }
@@ -73,6 +93,9 @@ public sealed class DirectSourceTemplateTests
         var english = ricebowl.ExtractDetail(DirectSourceFixtures.Read("ricebowl-detail-80ZIiYzgRF.html"), new DirectSourceCandidate(DirectSourceFixtures.RicebowlWatsonsUrl, "80ZIiYzgRF", null)).Listing!;
         var malay = maukerja.ExtractDetail(DirectSourceFixtures.Read("maukerja-detail-80ZIiYzgRF.html"), new DirectSourceCandidate(DirectSourceFixtures.MauKerjaWatsonsUrl, "80ZIiYzgRF", null)).Listing!;
 
+        Assert.NotNull(english.Workplace?.Street);
+        Assert.NotNull(malay.Workplace?.Street);
+        Assert.Equal(english.Workplace.PostalCode, malay.Workplace.PostalCode);
         Assert.Equal("80ZIiYzgRF", english.ExternalJobId);
         Assert.Equal("80ZIiYzgRF", malay.ExternalJobId);
         Assert.Equal("Part-Time Sales Assistant (Watsons Jalan Ali Muar)", english.Title);

@@ -70,6 +70,26 @@ public sealed record DiscoveryScheduleSettings
 
 public static class DiscoveryScheduleCalculator
 {
+    public static DateTimeOffset? PreviousSlot(DateTimeOffset now, DiscoveryScheduleSettings settings)
+    {
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, settings.TimeZone).DateTime);
+        foreach (var day in new[] { today, today.AddDays(-1) })
+        foreach (var time in settings.LocalTimes.OrderDescending())
+        {
+            var local = day.ToDateTime(time, DateTimeKind.Unspecified);
+            if (settings.TimeZone.IsInvalidTime(local)) continue;
+            var slot = new DateTimeOffset(local, settings.TimeZone.GetUtcOffset(local)).ToUniversalTime();
+            if (slot <= now) return slot;
+        }
+        return null;
+    }
+
+    public static DateTimeOffset? RecentSlot(DateTimeOffset now, DiscoveryScheduleSettings settings)
+    {
+        var previous = PreviousSlot(now, settings);
+        return now - previous <= settings.MissedRunTolerance ? previous : null;
+    }
+
     /// <summary>The first configured local time strictly after <paramref name="nowUtc"/>, as UTC.</summary>
     public static DateTimeOffset NextOccurrence(DateTimeOffset nowUtc, TimeZoneInfo timeZone, IReadOnlyList<TimeOnly> localTimes)
     {
@@ -131,18 +151,23 @@ public sealed class ScheduledDiscoveryRunner(IDiscoveryRunGuard guard)
 }
 
 /// <summary>
-/// The schedule loop: wait for the next configured local time, run once, repeat. Missed slots are
-/// never caught up: after a late wake-up (sleep, shutdown, a previous run that overran the slot) the
-/// loop simply waits for the next slot.
+/// Offer at most one recent slot on startup. The host must claim it before running sources.
 /// </summary>
 public sealed class DiscoverySchedulerLoop(DiscoveryScheduleSettings settings, ISchedulerClock clock)
 {
     public event Action<DateTimeOffset, string>? SlotSkipped;
+    public event Action<DateTimeOffset>? SlotScheduled;
+    public event Action<DateTimeOffset, DateTimeOffset?, bool>? RecoveryEvaluated;
 
     public async Task RunAsync(Func<DateTimeOffset, CancellationToken, Task> runSlot, CancellationToken cancellationToken)
     {
         if (!settings.Enabled) return;
-        DateTimeOffset? lastSlot = null;
+        cancellationToken.ThrowIfCancellationRequested();
+        var startup = clock.UtcNow;
+        var lastSlot = DiscoveryScheduleCalculator.RecentSlot(startup, settings);
+        RecoveryEvaluated?.Invoke(startup, DiscoveryScheduleCalculator.PreviousSlot(startup, settings), lastSlot.HasValue);
+        if (lastSlot is { } recent)
+            await runSlot(recent, cancellationToken);
         while (!cancellationToken.IsCancellationRequested)
         {
             var now = clock.UtcNow;
@@ -150,6 +175,7 @@ public sealed class DiscoverySchedulerLoop(DiscoveryScheduleSettings settings, I
             var after = lastSlot is { } handled && handled >= now ? handled : now;
             var slot = DiscoveryScheduleCalculator.NextOccurrence(after, settings.TimeZone, settings.LocalTimes);
             lastSlot = slot;
+            SlotScheduled?.Invoke(slot);
             await clock.DelayAsync(slot - now, cancellationToken);
             // Early timer wake-ups must not consume the slot or start discovery early.
             while (clock.UtcNow < slot)

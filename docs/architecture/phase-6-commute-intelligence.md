@@ -1,5 +1,7 @@
 # Commute Intelligence • Phase 6B
 
+Validation policy 3 keeps Geocoding first. For a public Landmark with an otherwise accepted unique result and no supported name, Text Search must return exactly one candidate with the same ID and no next page. Details must confirm that ID, public type, name, MY and all area qualifiers. A mismatch, partial match, ambiguous result, weak precision or exhausted allowance cannot be rescued. Reserve each service separately before dispatch. A validation uses at most one Geocode, one Search and one Details request. The fallback also applies when resolving a saved landmark for routing. No extra provider data is retained.
+
 ## Validation diagnostics and Matrix boundary
 
 Application-generated rejection codes may be combined within one request. Only the initiating POST exposes them. Keep them out of storage, logs and GETs. See [reason codes](../api/phase-6-commute-intelligence-contract.md). Within a run, identical workplace lookups reuse a rejection to avoid duplicate charges. Never derive workplace evidence from provider identity. Public provider verification still requires two distinct validated destinations. Both final mall searches were ambiguous, so Matrix remains unverified.
@@ -8,7 +10,7 @@ Application-generated rejection codes may be combined within one request. Only t
 
 The [bounded sessions](../development/phase-6b-backend.md) confirmed a traffic-aware drive from KL Sentral to Menara Kuala Lumpur. The second destination remained unconfirmed so Matrix was not called. The stricter offline correction prevents a city or state in the address from also satisfying the identity check. Maps alone never proves that the user would work at a building.
 
-Landmark and Address currently share the rooftop-only geocoder. This limits usable public landmarks. A landmark-specific rule or curated aliases would change accepted evidence and require a separate product decision. The existing behavior remains conservative.
+Numbered residential streets accept ROOFTOP or RANGE_INTERPOLATED. Named premises and supported landmarks accept ROOFTOP or GEOMETRIC_CENTER with matching identity. Numbered workplaces require ROOFTOP.
 
 CommuteEndpoints.Start waits on Ticket.Reply with the request token. After admission the background worker runs with its own cancellation source linked to host shutdown. A lost connection abandons delivery. Only explicit cancellation, invalidation or shutdown stops ongoing work. Settings replacement and publication share the worker gate. Publication checks the current version, eligibility and job fingerprint before commit. Clients must still discard any response that was already committed before a later settings or session change.
 
@@ -90,3 +92,19 @@ Display route geometry only on Google Maps and retain Google and third-party cre
 ### Phase 6D integration finding
 
 Use [distanceMatrix/v2:computeRouteMatrix](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRouteMatrix) for matrices and directions/v2:computeRoutes for single routes. The UI requires a fresh ordinary estimate before opening preview. Allow for two independent validations and route requests when planning a fresh browser check. See [acceptance](../development/phase-6-acceptance.md).
+
+## BUG-008 to BUG-010 · Commute reliability
+
+Numbered streets use one MY geocoding request. Compare the normalized house number and complete route at token boundaries. Fold No/No., Jln/Jalan, case, punctuation and spaces. Preserve suffixes and roads such as 1/2. A supplied five-digit postcode must match postal_code, including when joined to the city. Consume remaining qualifiers against provider locality, administrative levels 1–2, neighborhood and sublocality levels 1–5. Require at least one locality or administrative match. No city/state aliases, formatted-address inference, fuzzy matching or alternate paid attempts. Missing components can still block confirmation.
+
+The global source listing owns nullable WorkplaceEvidenceJson. Its source ID, external ID and original URL identify the advertisement. Hiredly and the shared Ricebowl/MauKerja detail template read JobPosting.jobLocation.address, never hiringOrganization.address. Keep the raw street, locality, region, postcode, country and conflict flag separate from Location, OriginalLocation, search keys and content hash. The general location continues to drive search, matching and cross-source deduplication. A missing street does not erase earlier detail. Preserve complementary fields on repeated compatible observations. Conflicting detailed streets, areas, postcodes or multiple offices block automatic resolution. A recorded conflict needs review before reuse. No autonomous correction of old records.
+
+Only a bounded, numbered Malaysian road candidate with area evidence can advance from this structured path. Exclude closed, expired and unavailable listings. Check the advertised area, other listings and explicit work-address text before provider validation. Building names still use the existing explicit workplace and Places checks. Exact requires confirmed ad evidence. Probable requires independently verified office evidence. AreaOnly, Unknown and Remote produce no route. No automatic HQ fallback. JobWorkplaceLocations stores operational metadata only. Residential data stays encrypted and owner-scoped.
+
+The built-in .NET meter JobPilot.Commute exposes jobpilot.commute.failures with a single fixed category tag. Use an authorized in-process metrics listener for aggregate observation. Without a listener no diagnostic history is stored. Categories can overlap and counts are not request totals.
+
+- Address checks use StreetNumberMismatch, RoadMismatch, PostalCodeMismatch, NeighborhoodUnconfirmed and AdministrativeAreaMismatch. Classification of unrecognized area tokens is heuristic and does not establish geography.
+- WorkplaceAddressMissing covers insufficient evidence. RouteNotFound means no usable route element, including rejected or empty results.
+- ProviderDenied, ProviderQuotaExceeded, ProviderTimeout, ProviderUnavailable, LocalBudgetExceeded and PersistenceFailure distinguish failures in the run pipeline.
+
+No address, coordinate, provider payload, exception detail, identifier, URL or key goes into the counter. Public reason codes, budget reservations, authentication, settings protection and response-only estimates are unchanged. The offline cases validate matching behavior only. See [operator procedure](../deployment/commute-reliability.md).

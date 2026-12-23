@@ -10,6 +10,57 @@ namespace JobPilot.Tests;
 
 public class MatchingPolicyTests
 {
+    [Theory]
+    [InlineData("Software Engineer", "Build APIs", "Relevant", 100)]
+    [InlineData("Backend Developer", "Develop software", "Relevant", 71)]
+    [InlineData(".NET Developer", "Write code", "Relevant", 53)]
+    [InlineData("Full Stack Developer", "Build web applications", "Relevant", 71)]
+    [InlineData("Junior Software Developer", "Maintain services", "Relevant", 71)]
+    [InlineData("DevOps Engineer", "Build APIs", "Relevant", 71)]
+    [InlineData("QA Automation Engineer", "Write automated test scripts", "Relevant", 71)]
+    [InlineData("QA Automation Engineer", "Maintain test suites", "Uncertain", 71)]
+    [InlineData("Content Producer", "Interview a software engineer", "Irrelevant", 88)]
+    [InlineData("Digital Content Producer", "Interview a software engineer", "Irrelevant", 88)]
+    [InlineData("Video Production Assistant", "Interview a software engineer", "Irrelevant", 88)]
+    [InlineData("Account Executive", "Manage customer accounts", "Irrelevant", 71)]
+    [InlineData("Software Engineer", "Edit videos", "Irrelevant", 100)]
+    public void CareerComparison(string title, string duties, string expected, int legacy)
+    {
+        var p = Profile with { Roles = ["software engineer"], Minimum = null, Maximum = null };
+        var c = new Candidate(Job with { Title = title }, duties + ". C# tutorials. Requires 2 years of experience.", null);
+        var score = Score(c, p);
+        var oldRole = Policy.Contains(Policy.Normalize(title), p.Roles[0]) ? 100 :
+            Policy.Contains(Policy.Normalize(c.Description!), p.Roles[0]) ? 60 : 0;
+        var other = score.Breakdown.Skip(1).Sum(d => d.Weight * d.Score.GetValueOrDefault());
+        Assert.Equal(legacy, (int)Math.Round((25 * oldRole + other) / 85d));
+        Assert.Equal(.85, score.EvidenceCoverage);
+        Assert.Equal(expected, CareerPolicy.Classify(p, c).ToString());
+        var current = title == ".NET Developer" ? 82 : 100;
+        Assert.Equal(expected == "Relevant" ? current : (double?)null, score.MatchScore is double n ? Math.Round(n) : (double?)null);
+        var ai = score.Evidence with { RoleMatch = 90 };
+        if (expected == "Uncertain")
+        {
+            Assert.Null(Policy.Evaluate(p, c, new(), ai with { RoleMatch = 50 }).MatchScore);
+            Assert.NotNull(Policy.Evaluate(p, c, new(), ai).MatchScore);
+        }
+        if (expected == "Irrelevant") Assert.Null(Policy.Evaluate(p, c, new(), ai).MatchGrade);
+    }
+
+    [Fact]
+    public void MultipleCareersOwnerIsolationAndMissingFields()
+    {
+        var c = C with { Job = Job with { Title = "Staff Nurse" }, Description = null };
+        var p = Profile with { Roles = ["software engineer"] };
+        Assert.Null(Score(c, p).MatchScore);
+        Assert.NotNull(Score(c, p with { Roles = ["software engineer", "registered nurse"] }).MatchScore);
+        Assert.NotNull(Score(c, p with { Roles = ["registered nurse"], Skills = [] }).MatchScore);
+        Assert.Equal(CareerRelevance.Uncertain, CareerPolicy.Classify(p with { Roles = [] }, c));
+        Assert.Null(Score(c, p with { Roles = [] }).MatchGrade);
+        Assert.Equal(CareerRelevance.Relevant, CareerPolicy.Classify(p with { Roles = ["architect"] },
+            c with { Job = Job with { Title = "Senior Architect" } }));
+        Assert.Equal(CareerRelevance.Uncertain, CareerPolicy.Classify(p, c with { Job = Job with { Title = "Specialist" } }));
+    }
+
     public static readonly Preferences Profile = new(["developer"], [], ["c#", "javascript"], ["my||ipoh"],
         ["hybrid"], ["fulltime"], 3000, 5000, "MYR", "Monthly", 3);
     public static readonly JobItem Job = new(Guid.NewGuid(), "Developer", "Example", "Ipoh", JobEmploymentType.FullTime,
@@ -17,6 +68,27 @@ public class MatchingPolicyTests
         Availability.Active, null, DateTime.UtcNow, null, [], true, new(true, false, ApplicationStatus.NotApplied, false));
     public static readonly Candidate C = new(Job, "C# TypeScript Docker requires 2 years of experience", null);
     private static Assessment Score(Candidate c, Preferences? p = null) => Policy.Evaluate(p ?? Profile, c, new());
+
+    // BUG-017: preserve the counterfactual rules-2 arithmetic without exposing a legacy execution path.
+    [Theory]
+    [InlineData("Content Producer")]
+    [InlineData("Video Production Assistant")]
+    [InlineData("Digital Content Producer")]
+    public void IncidentalRoleMentionsCannotQualify(string title)
+    {
+        var profile = Profile with { Roles = ["software engineer"], Minimum = null, Maximum = null };
+        var candidate = new Candidate(Job with { Title = title },
+            "Produce interviews with a software engineer. C# tutorials. Requires 2 years of experience.", null);
+        Assert.True(Policy.Eligible(profile, candidate.Job));
+        var score = Score(candidate, profile);
+        Assert.Equal("RuleOnly", score.AnalysisMode);
+        Assert.Equal(60d, score.Breakdown.Single(d => d.Name == "Role").Rule);
+        Assert.Equal(.85, score.EvidenceCoverage);
+        Assert.Equal(88d, Math.Round(score.Breakdown.Sum(d => d.Weight * d.Score.GetValueOrDefault()) / 85));
+        Assert.Null(score.MatchScore);
+        Assert.Null(score.MatchGrade);
+        Assert.Null(Policy.Evaluate(profile, candidate, new(), score.Evidence with { RoleMatch = 100 }).MatchScore);
+    }
 
     [Fact]
     public void CurrentEligibility()
@@ -111,6 +183,11 @@ public class MatchingPolicyTests
     public void FingerprintsSeparateSemanticAndNumericInputs()
     {
         var input = SemanticInput.Prepare(Profile, C)!;
+        var options = new MatchingOptions();
+        var oldKey = Policy.Hash(new { Revision = 3, Input = input, options.Model, options.Prompt, options.Schema, options.Endpoint });
+        var oldVersion = Policy.Hash(new { Revision = 2, options.Algorithm, options.EffectiveWeights, options.MinimumCoverage, options.CacheDays });
+        Assert.NotEqual(oldKey, input.Key(options));
+        Assert.NotEqual(oldVersion, options.Version);
         var changed = C with { Job = Job with { Salary = Job.Salary with { Minimum = 1 } } };
         Assert.NotEqual(changed.Fingerprint, C.Fingerprint);
         Assert.Equal(input.Key(new()), SemanticInput.Prepare(Profile, changed)!.Key(new()));

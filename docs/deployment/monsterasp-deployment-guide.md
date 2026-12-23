@@ -1,5 +1,55 @@
 # JobPilot operator guide · Phase 9C
 
+For an existing installation through AddDailyDigest, proceed to the [scheduler upgrade](#discovery-and-digest-smoke-test). For a fresh installation apply the original 13 migrations first, then the scheduler upgrade. Apply the [commute evidence upgrade](commute-reliability.md) after the scheduler migration and before starting this release.
+
+## Discovery and Digest smoke test
+
+### Upgrade and activate
+
+1. Back up PostgreSQL and the current package. Confirm the assigned database and public schema, stop writers and keep one IIS instance. Start with both schedulers disabled. Avoid the first activation within ten minutes after an old-version run because earlier releases have no slot claims.
+2. In pgAdmin with VerifyFull, check the latest migration below. For a database through `20261217034131_AddDailyDigest`, execute [the incremental PostgreSQL script](discovery-schedule-slots.sql) as a single operator. Stop on errors. Verify `20261221060315_AddDiscoveryScheduleSlots` and the table, then apply the [commute evidence upgrade](commute-reliability.md) before publishing. The API never migrates on startup. Local SQLite requires its own explicit EF update through `20261221094000_AddWorkplaceEvidence` using the [local setup](../../README.md#getting-started).
+3. From the repository root in PowerShell 7 run `./scripts/Publish-JobPilot.ps1 -Output "$HOME/JobPilotPackages/scheduler-$(Get-Date -Format yyyyMMddHHmmss)"`. Publish the resulting folder contents to the IIS application root while offline, preserving private settings, certificates and key storage. Start the application and verify health and sign-in. On rollback stop the new worker, disable scheduling and restore the prior package. Preserve slot history.
+4. Check the database switches below. Enable only approved source codes through the owner's operator process. Where a protected shell with the same Production settings is available, stop the web worker and run `dotnet JobPilot.API.dll --discovery-source --code hiredly --enable` from the published directory for an approved Hiredly test. Repeat the read-only source query. New databases seed every source disabled.
+5. Verify the selected source also has its scheduler entry enabled in `Discovery:Scheduler:Sources`. Direct adapters cover hiredly, ricebowl and maukerja. Keep myfuturejobs disabled. For paid Google Jobs, independently enable the google_jobs database row, scheduler entry and `Discovery__GoogleJobs__Enabled=true` only with live usage approval. Supply `SerpApi__ApiKey` privately. Google Jobs defaults off in Production.
+6. Set `Discovery__Scheduler__Enabled=true` for scheduled testing. Use `DailyDigest__SchedulerEnabled=true` separately for Digest testing. Leave `Discovery__DeepSeekEnrichment__Enabled`, `Matching__Enabled`, `GoogleMaps__Enabled`, `GoogleMaps__PreviewEnabled` and `CompanyResearch__Enabled` false unless separately approved. Store any needed `DeepSeek__ApiKey` and `GoogleMaps__ApiKey` in private host settings. Never place values in commands, browser variables, logs or screenshots.
+
+### Observe a controlled slot
+
+Set both `Discovery__Scheduler__Times__0` and `Discovery__Scheduler__Times__1` to the same future Malaysia HH:mm, for example 14:35 if it is now 14:25. Both indices must be replaced. The worker deduplicates equal times. This setting repeats daily until removed. The default `Discovery__Scheduler__TimeZone` is Asia/Kuala_Lumpur and `Discovery__Scheduler__MissedRunToleranceMinutes` is 10.
+
+Recycle once, request the site and confirm startup before the slot. Check the restricted host application log. The package enables Information only for the Discovery scheduler over the default Warning threshold. If overridden, set `Logging__LogLevel__JobPilot.Infrastructure.Discovery.Scheduling.DiscoverySchedulerService=Information`. Confirm the host captures that category. Look for activation, effective times, next UTC/MYT, start, source skip reasons and completion. Eligible counts non-skipped outcomes including failures. Check status separately. All skipped produces a warning even if no source run was inserted.
+
+After observing the slot, disable scheduling during changes, remove both temporary time variables and any temporary tolerance, zone and logging overrides. Restore the approved switches, recycle and warm the site. Confirm 12:00 and 18:00 MYT (04:00 and 10:00 UTC). Re-enabling inside tolerance can immediately claim the latest unprocessed normal slot. Restarts never retry an existing claim, including Skipped or Failed. Investigate unfinished Claimed rows before any manual follow-up.
+
+IIS idle shutdown and recycling stop in-process scheduling. Free hosting has a documented three-hour idle timeout and no AlwaysRunning. Verify actual recycle history, preload and log access with the host. A restart more than ten minutes late misses the default slot. Recovery cannot wake a sleeping pool.
+
+### Manual operations
+
+Use a protected operator shell with verified Production settings and the web worker stopped, away from scheduled slots. From the published directory run `dotnet JobPilot.API.dll --discovery-run-all --sources hiredly --max-requests 5` for an approved direct source. Always specify a valid code. The shared runner checks source switches, active runs and adapter limits. For separately approved Google Jobs use `--sources google_jobs` with the same run-all command. Its SerpApi budget is independent of the direct crawl request limit. Avoid the standalone Google smoke/run commands for eligibility testing. Inspect outcomes and SQL even on exit code zero. Manual runs have no schedule claim. A separate CLI process cannot share the IIS in-memory lease. Without shell access use the controlled schedule above.
+
+Daily Digest has no operator force command. Use an eligible unlocked test account with a valid Search Profile and enable Digest in settings on a weekday from 07:45 to before 18:00 MYT. A settings wake or the 30-second worker tick can prepare today's missing report. Publication begins at 08:00. A failed first attempt is eligible for one automatic retry after five minutes within the window. Check run counts before waiting. A published Digest, including an empty one, is final for that user and date. Test with a different eligible account or the next weekday. Never delete history to force a rerun.
+
+### Read-only verification
+
+```sql
+SELECT current_database(), current_schema();
+SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY 1 DESC LIMIT 2;
+SELECT "Code", "IsEnabled" FROM "JobSources" ORDER BY 1;
+SELECT "SlotUtc" AT TIME ZONE 'Asia/Kuala_Lumpur' AS "SlotMYT",
+       "Status", "Eligible", "Skipped", "ClaimedUtc", "FinishedUtc"
+FROM "DiscoveryScheduleSlots" ORDER BY "SlotUtc" DESC LIMIT 10;
+SELECT s."Code", r."Status", r."StartedAt", r."CompletedAt"
+FROM "DiscoveryRuns" r JOIN "JobSources" s ON s."Id" = r."JobSourceId"
+ORDER BY r."StartedAt" DESC LIMIT 20;
+SELECT (SELECT count(*) FROM "Jobs") AS jobs,
+       (SELECT count(*) FROM "JobSourceListings") AS listings;
+SELECT "DigestDate", "Status", count(*) FROM "DailyDigestRuns"
+GROUP BY 1, 2 ORDER BY 1 DESC LIMIT 10;
+SELECT "DigestDate", count(*) FROM "DailyDigests" GROUP BY 1 ORDER BY 1 DESC LIMIT 5;
+```
+
+Confirm one claim per slot, expected outcomes, source history, catalogue changes where available and the next eligible Digest. A zero-job result alone does not prove that scheduling failed.
+
 Owner-operated deployment only. No cloud action was performed during preparation. The following steps supersede the earlier hosting assumptions in the [9B results](../development/phase-9b-production-readiness.md). Free hosting is for supervised checks. Keep schedulers off.
 
 ## 1. Initialize PostgreSQL once, before publishing

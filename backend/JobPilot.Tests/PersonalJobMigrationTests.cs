@@ -24,23 +24,24 @@ public class PersonalJobMigrationTests
         await db.GetService<IMigrator>().MigrateAsync("20261214124353_AddApplicationUrls");
         var job = new Job { Id = Guid.NewGuid(), Title = "C#", NormalizedTitle = "c", CompanyName = "Example", NormalizedCompanyName = "example" };
         db.Jobs.Add(job);
-        db.JobSourceListings.Add(new()
+        var historical = new JobPilot.Domain.Jobs.JobSourceListing
         {
             Id = Guid.NewGuid(), JobId = job.Id, JobSourceId = (await db.JobSources.FirstAsync()).Id,
             OriginalTitle = job.Title, OriginalCompanyName = job.CompanyName, ContentHash = "hash",
             OriginalUrl = "https://example.test/", SalaryEvidenceJson = "salary", ApplicationUrlsJson = "urls"
-        });
+        };
         db.Users.Add(new ApplicationUser { Id = "owner", UserName = "owner" });
         db.SearchProfiles.Add(new() { Id = Guid.NewGuid(), UserId = "owner", MinimumSalary = 3500,
             Skills = [new() { Id = Guid.NewGuid(), SkillName = "C#" }] });
         await db.SaveChangesAsync();
+        await HistoricalListing.Insert(db, historical);
         db.ChangeTracker.Clear();
-        async Task<string> Snapshot() => JsonSerializer.Serialize(new
+        async Task<string> Snapshot(bool legacy = false) => JsonSerializer.Serialize(new
         {
             Jobs = await db.Jobs.AsNoTracking().ToArrayAsync(),
-            Listings = await db.JobSourceListings.AsNoTracking().ToArrayAsync()
+            Listings = await (legacy ? HistoricalListing.BeforeUpgrade(db) : db.JobSourceListings.AsNoTracking()).ToArrayAsync()
         });
-        var before = await Snapshot();
+        var before = await Snapshot(true);
         async Task<string> IdentitySnapshot() => JsonSerializer.Serialize(new
         {
             Users = await db.Users.AsNoTracking().ToArrayAsync(),

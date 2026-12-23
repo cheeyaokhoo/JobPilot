@@ -198,7 +198,7 @@ $env:ConnectionStrings__Default = "Data Source=$PWD\backend\JobPilot.API\App_Dat
 
 执行前先停止 API，并备份 `jobpilot.db`、`-wal` 和 `-shm`。PostgreSQL 用 `backend/JobPilot.Migrations.PostgreSql` 加 `--provider PostgreSQL`。本地验证与首次云端初始化的记录见 [Phase 9C](development/phase-9c-preparation.md)。
 
-**调度器**：总开关 `Discovery:Scheduler:Enabled`（默认 `false`），每个来源一个开关 `Discovery:Scheduler:Sources[].Enabled`。一个来源要真正执行，还必须在数据库里启用（`--discovery-source --code <code> --enable`）。错过的时段不会补跑。
+**调度器**：总开关 `Discovery:Scheduler:Enabled`（默认 `false`），每个来源一个开关 `Discovery:Scheduler:Sources[].Enabled`。一个来源要真正执行，还必须在数据库里启用（`--discovery-source --code <code> --enable`）。Google Jobs 另需开启 `Discovery:GoogleJobs:Enabled`。完成[调度升级](deployment/monsterasp-deployment-guide.md#discovery-and-digest-smoke-test)后，启动时只补跑容差内最近且尚未领取的时段，默认容差为 10 分钟。
 
 **绝对不能提交的文件**：
 - `*.db`、`*.db-wal`、`*.db-shm`、`App_Data/`

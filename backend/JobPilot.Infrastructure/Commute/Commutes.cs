@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace JobPilot.Infrastructure.Commute;
 
 public sealed class Commutes(JobPilotDbContext db, IDataProtectionProvider protection, CommuteWorker worker,
-    Workplaces workplaces, IMaps maps, MatchingStore matching, IJobExplorer explorer, TimeProvider clock)
+    Workplaces workplaces, IMaps maps, MatchingStore matching, IJobExplorer explorer, TimeProvider clock, ValidationDiagnostics diagnostics)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private IDataProtector Protector(string owner) => protection.CreateProtector("JobPilot.Commute.Origin.v1", owner);
@@ -101,9 +101,22 @@ public sealed class Commutes(JobPilotDbContext db, IDataProtectionProvider prote
 
     public async Task Execute(Ticket ticket, CancellationToken ct)
     {
+        diagnostics.Active = ticket.Mode == "Validate";
+        try { await ExecuteCore(ticket, ct); }
+        catch (Exception error) when (diagnostics.Active)
+        {
+            diagnostics.Error(error);
+            diagnostics.Write(ticket.Id, null);
+            throw;
+        }
+    }
+
+    private async Task ExecuteCore(Ticket ticket, CancellationToken ct)
+    {
         var run = await db.CommuteRuns.SingleAsync(x => x.Id == ticket.Id && x.CompletedAt == null, ct);
         var settings = await Get(ticket.Owner, ct);
         if (settings?.Version != ticket.Version || !settings.IsEnabled) throw new OperationCanceledException();
+        if (diagnostics.Active) diagnostics.Kind = settings.Kind == "Landmark" ? "Landmark" : "Address";
         run.Status = "Running";
         await db.SaveChangesAsync(ct);
         string? validation = null;
@@ -119,13 +132,23 @@ public sealed class Commutes(JobPilotDbContext db, IDataProtectionProvider prote
             {
                 var place = await workplaces.Resolve(ticket.Id, jobs[id], ct);
                 places[id] = place;
+                if (place.Precision == "AreaOnly" || place.Reasons?.Contains("InsufficientWorkplaceEvidence") == true)
+                    CommuteDiagnostics.Count(Failure.WorkplaceAddressMissing);
                 output[id] = new(id, place.Precision switch
                 {
                     "Remote" => "Remote", "AreaOnly" => "AreaOnly", "Unknown" => "Unconfirmed", _ => "Unavailable"
                 }, place.Precision == "Unavailable" ? "Unknown" : place.Precision, Reasons: place.Reasons);
             }
-            catch (LimitReached) { output[id] = new(id, "BudgetExceeded", Reasons: ["BudgetExceeded"]); }
-            catch (Exception) when (!ct.IsCancellationRequested) { output[id] = new(id, "Unavailable", Reasons: ["ProviderUnavailable"]); }
+            catch (LimitReached limit)
+            {
+                CommuteDiagnostics.Record(limit);
+                output[id] = new(id, "BudgetExceeded", Reasons: ["BudgetExceeded"]);
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested)
+            {
+                CommuteDiagnostics.Record(error);
+                output[id] = new(id, "Unavailable", Reasons: ["ProviderUnavailable"]);
+            }
             run.Processed++;
             await db.SaveChangesAsync(ct);
         }
@@ -149,6 +172,7 @@ public sealed class Commutes(JobPilotDbContext db, IDataProtectionProvider prote
                     foreach (var (id, place) in ready)
                     {
                         var route = routes.ElementAtOrDefault(Array.IndexOf(unique, place.PlaceId));
+                        if (route == null) CommuteDiagnostics.Count(Failure.RouteNotFound);
                         if (route is { Seconds: > 0, Meters: > 0 })
                             output[id] = new(id, preview && route.EncodedPolyline == null ? "InvalidGeometry" : "Available", place.Precision,
                                 new(route.Seconds, route.Meters, departure, Now, "TrafficAware"),
@@ -157,8 +181,20 @@ public sealed class Commutes(JobPilotDbContext db, IDataProtectionProvider prote
                 }
             }
             catch (LocationRejected rejection) { failure = preview ? "InvalidOrigin" : "Unconfirmed"; reasons = rejection.Reasons; }
-            catch (LimitReached) { failure = "BudgetExceeded"; reasons = ["BudgetExceeded"]; }
-            catch (Exception) when (!ct.IsCancellationRequested) { failure = "Unavailable"; reasons = ["ProviderUnavailable"]; }
+            catch (LimitReached limit)
+            {
+                CommuteDiagnostics.Record(limit);
+                if (diagnostics.Active) diagnostics.Error(limit);
+                failure = "BudgetExceeded";
+                reasons = ["BudgetExceeded"];
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested)
+            {
+                CommuteDiagnostics.Record(error);
+                if (diagnostics.Active) diagnostics.Error(error);
+                failure = "Unavailable";
+                reasons = ["ProviderUnavailable"];
+            }
             if (failure != null)
             {
                 if (ticket.Mode == "Validate") validation = failure;
@@ -206,6 +242,7 @@ public sealed class Commutes(JobPilotDbContext db, IDataProtectionProvider prote
             run.CompletedAt = Now;
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
+            if (diagnostics.Active) diagnostics.Write(ticket.Id, validation);
             ticket.Reply.TrySetResult(new(CommuteWorker.View(run), ticket.Jobs.Select(id => output[id]).ToArray(), validation, ticket.Mode == "Validate" ? reasons : null));
         }
         finally { worker.Gate.Release(); }

@@ -68,5 +68,5 @@ public sealed record SemanticInput(string[] Roles, string[] Skills, decimal? Yea
         return new(roles, skills, years.HasValue ? p.Years : null, title, excerpt, years);
     }
 
-    public string Key(MatchingOptions o) => Policy.Hash(new { Revision = 3, Input = this, o.Model, o.Prompt, o.Schema, o.Endpoint });
+    public string Key(MatchingOptions o) => Policy.Hash(new { Revision = 3, CareerPolicy.Version, Input = this, o.Model, o.Prompt, o.Schema, o.Endpoint });
 }

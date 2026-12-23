@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using JobPilot.Application.Commute;
+using JobPilot.Application.Discovery;
 using JobPilot.Application.Matching;
 using JobPilot.Domain.Commute;
 using JobPilot.Domain.Jobs;
@@ -54,7 +55,22 @@ public sealed class Workplaces(JobPilotDbContext db, IMaps maps, IOfficeResearch
         var explicitAddresses = Explicit(job);
         if (explicitAddresses.Length > 1) return unknown;
         var region = job.Location?.Trim() ?? "";
-        var address = explicitAddresses.SingleOrDefault();
+        var rows = await db.JobSourceListings.AsNoTracking()
+            .Where(l => l.JobId == job.Id && l.WorkplaceEvidenceJson != null &&
+                l.SourceStatus != JobSourceStatus.Expired && l.SourceStatus != JobSourceStatus.Closed &&
+                l.SourceStatus != JobSourceStatus.Unavailable)
+            .Select(l => l.WorkplaceEvidenceJson).ToListAsync(ct);
+        var evidence = rows.Select(WorkplaceEvidence.Read).OfType<WorkplaceEvidence>().ToArray();
+        if (evidence.Any(e => e.Conflict)) return unknown;
+        var structured = evidence.Where(e => e.Destination() != null).ToArray();
+        if (structured.Length > 0 && region.Length > 0 && !Precise(region) &&
+            structured.Any(e => !region.Split(',').Select(StreetKey).All(part =>
+                part is "MY" or "MALAYSIA" || part == StreetKey(e.Locality ?? "") || part == StreetKey(e.Region ?? ""))))
+            return unknown;
+        var addresses = structured.Select(e => e.Destination()!).Concat(explicitAddresses)
+            .DistinctBy(StreetKey).ToArray();
+        if (addresses.Length > 1) return unknown;
+        var address = addresses.SingleOrDefault();
         var source = "Advertisement";
         if (address == null)
         {
@@ -68,7 +84,9 @@ public sealed class Workplaces(JobPilotDbContext db, IMaps maps, IOfficeResearch
             address = office.Address;
             source = "OfficialOffice";
         }
-        else if (region.Length > 0 && !address.Contains(region, StringComparison.OrdinalIgnoreCase)) return unknown;
+        else if (structured.Length == 0 && region.Length > 0 &&
+            !(" " + StreetKey(address) + " ").Contains(" " + StreetKey(region) + " ", StringComparison.Ordinal))
+            return unknown;
 
         if (!maps.Enabled) return new("Unavailable", null, source, ["ProviderUnavailable"]);
         var key = Policy.Hash(new { source, address });

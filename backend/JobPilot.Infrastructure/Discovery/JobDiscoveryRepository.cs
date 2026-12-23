@@ -212,6 +212,8 @@ public sealed partial class JobDiscoveryRepository(JobPilotDbContext db, JobLife
             listing.UpdatedAt = now;
             if (changed) listing.LastUpdatedAt = now;
         }
+        if (raw.Workplace != null)
+            listing.WorkplaceEvidenceJson = WorkplaceEvidence.Merge(listing.WorkplaceEvidenceJson, raw.Workplace);
         if (directDetailFetched) listing.DetailEnrichedAt = now;
         var destinations = new List<ApplicationObservation>();
         if (raw.CardApplicationUrl is { } card)

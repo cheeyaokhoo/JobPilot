@@ -19,6 +19,163 @@ namespace JobPilot.Tests;
 public sealed class CommuteIntegrationTests : IAsyncLifetime
 {
     private const string Base = "/api/v1/commute", SettingsPath = Base + "/settings", Runs = Base + "/runs";
+    [Theory]
+    [InlineData("1/2", false, "Valid")]
+    [InlineData("1/20", false, "Unconfirmed")]
+    [InlineData("1/2", true, "Unconfirmed")]
+    public async Task NumericRoad(string suffix, bool partial, string expected)
+    {
+        await Token(User);
+        handler.Road = "Jalan Mock 1/2";
+        handler.Partial = partial;
+        (await User.PutAsJsonAsync(SettingsPath, new { address = $"55, Jln Mock {suffix}, Petaling Jaya" })).EnsureSuccessStatusCode();
+        Assert.Equal(expected, (await Read(await User.PostAsync(SettingsPath + "/validate", null))).Validation);
+        Assert.Single(handler.Paths);
+    }
+
+    [Theory]
+    [InlineData(null, "AreaOnly")]
+    [InlineData("55 Jln Private", "Available")]
+    [InlineData("Headquarters", "AreaOnly")]
+    public async Task StructuredWorkplace(string? street, string state)
+    {
+        await Set();
+        using var scope = Scope();
+        var db = Db(scope);
+        var job = await db.Jobs.SingleAsync(j => j.Id == Id(1));
+        job.Description = null;
+        foreach (var listing in await db.JobSourceListings.Where(l => l.JobId == job.Id).ToArrayAsync())
+            listing.WorkplaceEvidenceJson = JsonSerializer.Serialize(new JobPilot.Application.Discovery.WorkplaceEvidence(
+                street, "Petaling Jaya", "Selangor", "00000", "MY"));
+        await db.SaveChangesAsync();
+        var item = Assert.Single((await Read(await StartJob())).Items);
+        Assert.Equal(state, item.State);
+        if (state == "Available") Assert.Equal("Exact", item.Precision);
+        else Assert.Empty(handler.Paths);
+    }
+
+    [Theory]
+    [InlineData("KL Sentral", "train_station", "direct", "Valid", 1)]
+    [InlineData("MRT Taman Connaught", "subway_station", "ok", "Valid", 3)]
+    [InlineData("Mock Mall", "shopping_mall", "ok", "Valid", 3)]
+    [InlineData("Mock Mall", "shopping_mall", "wrongArea", "Unconfirmed", 3)]
+    [InlineData("Mock Mall", "shopping_mall", "wrongName", "Unconfirmed", 3)]
+    [InlineData("Mock Mall", "shopping_mall", "wrongId", "Unconfirmed", 2)]
+    [InlineData("Mock Mall", "shopping_mall", "wrongDetailsId", "Unconfirmed", 3)]
+    [InlineData("Mock Mall", "shopping_mall", "noGeocode", "Unconfirmed", 1)]
+    [InlineData("Mock Mall", "shopping_mall", "wrongCountry", "Unconfirmed", 3)]
+    [InlineData("Mock Mall", "shopping_mall", "city", "Unconfirmed", 3)]
+    [InlineData("Mock Mall", "shopping_mall", "none", "Unconfirmed", 2)]
+    [InlineData("Mock Mall", "shopping_mall", "many", "Unconfirmed", 2)]
+    [InlineData("Mock Mall", "shopping_mall", "timeout", "Unavailable", 2)]
+    [InlineData("Mock Mall", "shopping_mall", "quota", "Unavailable", 2)]
+    [InlineData("Mock Mall", "shopping_mall", "budget", "BudgetExceeded", 1)]
+    [InlineData("Mock Mall", "shopping_mall", "partial", "Unconfirmed", 1)]
+    public async Task LandmarkResolution(string name, string type, string scenario, string outcome, int calls)
+    {
+        await Token(User);
+        handler.Scenario = scenario;
+        handler.Count = scenario == "noGeocode" ? 0 : 1;
+        handler.Type = type;
+        handler.Partial = scenario == "partial";
+        handler.Name = scenario == "direct" ? name : "";
+        handler.OverrideName = name;
+        var address = $"{name}, Petaling Jaya, Malaysia";
+        (await User.PutAsJsonAsync(SettingsPath, new { address, kind = "Landmark" })).EnsureSuccessStatusCode();
+        if (scenario == "budget")
+        {
+            using var scope = Scope();
+            var db = Db(scope);
+            var settings = await db.UserCommuteSettings.SingleAsync();
+            var now = fixture.Now.UtcDateTime;
+            db.Add(new CommuteRun { UserId = settings.UserId, Version = settings.Version, Status = "Succeeded",
+                RequestedAt = now, LastAttemptAt = now, CompletedAt = now,
+                Attempts = JsonSerializer.Serialize(Enumerable.Repeat(new Debit(now, "Search", 1), 30)) });
+            await db.SaveChangesAsync();
+        }
+        var result = await Read(await User.PostAsync(SettingsPath + "/validate", null));
+        Assert.Equal(outcome, result.Validation);
+        Assert.Equal(calls, handler.Paths.Count);
+        Assert.DoesNotContain(logs.Entries, x => x.Contains(name) || x.Contains("fake-only") || x.Contains("/places/street"));
+    }
+
+    [Theory]
+    [InlineData("Synthetic Station", "Petaling Jaya", "Matched", "Matched", "Valid")]
+    [InlineData("Other Station", "Petaling Jaya", "Mismatched", "Matched", "Unconfirmed")]
+    [InlineData("", "Petaling Jaya", "Missing", "Matched", "Unconfirmed")]
+    [InlineData("Synthetic Station", "Taman Mock", "Matched", "Mismatched", "Unconfirmed")]
+    [InlineData("Other Station", "Other City", "Mismatched", "Mismatched", "Unconfirmed")]
+    public async Task LandmarkDiagnostics(string returned, string area, string nameMatch, string geoMatch, string expected)
+    {
+        await Token(User);
+        handler.Name = returned;
+        handler.Type = "train_station";
+        handler.Precision = "GEOMETRIC_CENTER";
+        var address = $"Synthetic Station, {area}, Malaysia";
+        (await User.PutAsJsonAsync(SettingsPath, new { address, kind = "Landmark" })).EnsureSuccessStatusCode();
+        var result = await Read(await User.PostAsync(SettingsPath + "/validate", null));
+        Assert.Equal(expected, result.Validation);
+        var line = Assert.Single(logs.Entries, s => s.Contains("OriginValidation RunId="));
+        Assert.Contains($"RunId={result.Run.Id}", line);
+        Assert.Contains($"LandmarkNameMatched={nameMatch}", line);
+        Assert.Contains($"GeographicAreaMatched={geoMatch}", line);
+        Assert.Contains(geoMatch == "Matched" ? "MatchedAreas=Locality" : "MatchedAreas=None", line);
+        Assert.Contains("ProviderRequestSent=True", line);
+        Assert.Contains("Precision=GEOMETRIC_CENTER", line);
+        Assert.Contains("Selection=Single", line);
+        if (area == "Taman Mock")
+        {
+            Assert.Contains("ExcludedAreas=Sublocality", line);
+            Assert.Contains("NeighborhoodMatched=Unsupported", line);
+        }
+        if (returned.Length == 0)
+        {
+            Assert.Contains("LandmarkNameMissing", line);
+            Assert.DoesNotContain("LandmarkNameMismatch", line);
+        }
+        foreach (var secret in new[] { "Synthetic Station", "Other Station", area, "fake-only", "street", "https://", "Jalan Private" })
+            Assert.DoesNotContain(secret, line);
+    }
+
+    [Fact]
+    public async Task RevalidationUsesFreshObservationAndRedactsProviderStrings()
+    {
+        await Set();
+        handler.Precision = "PRIVATE_SENTINEL";
+        var first = await Read(await User.PostAsync(SettingsPath + "/validate", null));
+        handler.Precision = "ROOFTOP";
+        var second = await Read(await User.PostAsync(SettingsPath + "/validate", null));
+        Assert.NotEqual(first.Run.Id, second.Run.Id);
+        Assert.Equal(2, handler.Paths.Count);
+        var summaries = logs.Entries.Where(s => s.Contains("OriginValidation RunId=")).ToArray();
+        Assert.Equal(2, summaries.Length);
+        Assert.Contains("Precision=Unknown", summaries[0]);
+        Assert.Contains("Outcome=Valid Rejection=None", summaries[1]);
+        Assert.Contains("StreetNumberMatched=Matched RoadMatched=Matched", summaries[1]);
+        Assert.Contains("LandmarkNameMatched=NotEvaluated", summaries[1]);
+        Assert.DoesNotContain(logs.Entries, s => s.Contains("PRIVATE_SENTINEL") || s.Contains(Private) || s.Contains("fake-only"));
+    }
+
+    [Fact]
+    public async Task DisabledValidationCorrelatesToBuildWithoutProviderAttempt()
+    {
+        disabled = true;
+        await Set();
+        var result = await Read(await User.PostAsync(SettingsPath + "/validate", null));
+        Assert.Empty(handler.Paths);
+        var startup = Assert.Single(logs.Entries, s => s.Contains("Startup BuildId="));
+        var summary = Assert.Single(logs.Entries, s => s.Contains("OriginValidation RunId="));
+        using var scope = Scope();
+        var instance = scope.ServiceProvider.GetRequiredService<JobPilot.Infrastructure.RuntimeIdentity>().InstanceId;
+        Assert.Contains($"InstanceId={instance}", startup);
+        Assert.Contains($"InstanceId={instance}", summary);
+        Assert.Matches(@"BuildId=[0-9a-f-]{36} BuildUtc=\d{4}-.*Z GitCommit=([0-9a-f]{40,64}|Unknown) ", startup);
+        Assert.Contains($"RunId={result.Run.Id}", summary);
+        Assert.Contains("Rejection=Disabled ProviderRequestSent=False", summary);
+        Assert.DoesNotContain(Private, startup + summary);
+        Assert.DoesNotContain("fake-only", startup + summary);
+    }
+
     private const string Private = "55 Jalan Private, Petaling Jaya";
     private readonly ExplorerFixture fixture;
     private readonly Handler handler = new();
@@ -69,25 +226,38 @@ public sealed class CommuteIntegrationTests : IAsyncLifetime
         public string? PreviewResponse;
         public string Precision = "ROOFTOP";
         public string? OverrideName;
+        public string? Scenario;
         public string Type = "street_address", Name = "";
         public int Count = 1;
+        public bool Partial;
+        public string? Fault;
+        public string Road = "Jalan Private";
         public int Elements;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.AbsolutePath;
             Paths.Add(path);
+            if (Fault == "ProviderDenied") return new(HttpStatusCode.Forbidden);
+            if (Fault == "ProviderQuotaExceeded") return new(HttpStatusCode.TooManyRequests);
+            if (Fault == "ProviderTimeout") throw new TaskCanceledException();
+            if (Fault == "RouteNotFound" && path.EndsWith("computeRoutes"))
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { routes = Array.Empty<object>() }) };
             if (Fail) return new(HttpStatusCode.TooManyRequests) { Content = new StringContent(Private) };
             if (path.Contains("geocode"))
             {
                 var origin = Uri.UnescapeDataString(request.RequestUri.Query).Contains(Private);
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new
                 {
-                    status = "OK", results = Enumerable.Repeat(new { types = new[] { Type }, place_id = origin ? "origin" : "street",
+                    status = "OK", results = Enumerable.Repeat(new { partial_match = Partial, types = new[] { Type }, place_id = origin ? "origin" : "street",
                         address_components = new[] {
                             new { short_name = "Petaling Jaya", types = new[] { "locality" } },
                             new { short_name = Name, types = new[] { Type } },
                             new { short_name = "55", types = new[] { "street_number" } },
-                            new { short_name = "Jalan Private", types = new[] { "route" } },
+                            new { short_name = "00000", types = new[] { "postal_code" } },
+                            new { short_name = "Taman Mock", types = new[] { "sublocality_level_1" } },
+                            new { short_name = "Mock Park", types = new[] { "neighborhood" } },
+                            new { short_name = "Selangor", types = new[] { "administrative_area_level_1" } },
+                            new { short_name = Road, types = new[] { "route" } },
                             new { short_name = "MY", types = new[] { "country" } } },
                         geometry = new { location_type = Precision } }, Count)
                 }) };
@@ -95,6 +265,23 @@ public sealed class CommuteIntegrationTests : IAsyncLifetime
             Assert.True(request.Headers.Contains("X-Goog-FieldMask"));
             var text = request.Content == null ? "" : await request.Content.ReadAsStringAsync(ct);
             Assert.DoesNotContain(Private, text);
+            if (Scenario != null)
+            {
+                if (Scenario == "timeout") throw new TaskCanceledException();
+                if (Scenario == "quota") return new(HttpStatusCode.TooManyRequests);
+                if (path.Contains("searchText"))
+                    return new(HttpStatusCode.OK) { Content = JsonContent.Create(new {
+                        places = Enumerable.Repeat(new { id = Scenario == "wrongId" ? "other" : "street" },
+                            Scenario switch { "none" => 0, "many" => 2, _ => 1 }) }) };
+                Assert.EndsWith("/places/street", path);
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new {
+                    id = Scenario == "wrongDetailsId" ? "other" : "street", types = new[] { Scenario == "city" ? "locality" : Type },
+                    displayName = new { text = Scenario == "wrongName" ? "Different" : OverrideName },
+                    addressComponents = new[] {
+                        new { shortText = Scenario == "wrongCountry" ? "SG" : "MY", types = new[] { "country" } },
+                        new { shortText = Scenario == "wrongArea" ? "Ipoh" : "Petaling Jaya", types = new[] { "locality" } }
+                    } }) };
+            }
             if (path.Contains("searchText"))
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { places = new[] { new { id = text.Contains("Other") ? "other" : text.Contains("Echo") ? "echo" : "office" } } }) };
             if (path.Contains("places/"))
@@ -135,10 +322,59 @@ public sealed class CommuteIntegrationTests : IAsyncLifetime
         }
     }
 
+    private sealed class SaveFault : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public bool Enabled;
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (Enabled && eventData.Context!.ChangeTracker.Entries<CommuteRun>().Any(e => e.Entity.Status == "Running"))
+            {
+                Enabled = false;
+                throw new DbUpdateException("synthetic");
+            }
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    private readonly SaveFault saveFault = new();
+
+    [Theory]
+    [InlineData("ProviderDenied")]
+    [InlineData("ProviderQuotaExceeded")]
+    [InlineData("ProviderTimeout")]
+    [InlineData("RouteNotFound")]
+    [InlineData("PersistenceFailure")]
+    public async Task SafeDiagnostics(string category)
+    {
+        await Set();
+        var events = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Name == "jobpilot.commute.failures") l.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+        {
+            if (tags.Length == 1 && tags[0].Key == "category") events.Enqueue((string)tags[0].Value!);
+        });
+        listener.Start();
+        handler.Fault = category;
+        saveFault.Enabled = category == "PersistenceFailure";
+        var response = await StartJob();
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(category, body);
+        Assert.DoesNotContain(Private, body);
+        Assert.Contains(category, events);
+        Assert.DoesNotContain(logs.Entries, s => s.Contains(Private) || s.Contains("fake-only"));
+    }
+
     public CommuteIntegrationTests()
     {
         fixture = new ExplorerFixture { ConfigureTestServices = s =>
         {
+            s.ConfigureDbContext<JobPilotDbContext>(o => o.AddInterceptors(saveFault));
             s.AddSingleton<ILoggerProvider>(logs);
             s.PostConfigure<MapsOptions>(o => { o.Enabled = !disabled; o.PreviewEnabled = handler.PreviewEnabled; o.ApiKey = "fake-only"; });
             s.AddHttpClient("commute-google").ConfigurePrimaryHttpMessageHandler(() => handler);
@@ -503,6 +739,13 @@ public sealed class CommuteIntegrationTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("No. 55, Jln Private, Taman Mock, 00000 Petaling Jaya, Selangor", "street_address", "", "ROOFTOP", 1, true)]
+    [InlineData("No 55 Jalan Private Mock Park 00000 Petaling Jaya", "street_address", "", "ROOFTOP", 1, true)]
+    [InlineData("55 Jalan Private, 00000Petaling Jaya", "street_address", "", "ROOFTOP", 1, true)]
+    [InlineData("55 Jalan Private, Petaling Jaya, 00001", "street_address", "", "ROOFTOP", 1, false)]
+    [InlineData("55 Jalan Private, Petaling Jaya, Johor", "street_address", "", "ROOFTOP", 1, false)]
+    [InlineData("55A Jalan Private, Petaling Jaya", "street_address", "", "ROOFTOP", 1, false)]
+    [InlineData("55 Jalan Other, Petaling Jaya", "street_address", "", "ROOFTOP", 1, false)]
     [InlineData(Private, "street_address", "", "ROOFTOP", 1, true)]
     [InlineData(Private, "street_address", "", "RANGE_INTERPOLATED", 1, true)]
     [InlineData("56 Jalan Private, Petaling Jaya", "street_address", "", "RANGE_INTERPOLATED", 1, false)]
@@ -546,6 +789,9 @@ public sealed class CommuteIntegrationTests : IAsyncLifetime
         handler.Count = count;
         var reply = await Read(await User.PostAsync(SettingsPath + "/validate", null));
         Assert.Equal(reason, Assert.Single(reply.Reasons!));
+        var line = Assert.Single(logs.Entries, s => s.Contains("OriginValidation RunId="));
+        Assert.Contains($"CandidateCount={count}", line);
+        Assert.Contains($"Rejection={reason}", line);
     }
 
     [Fact]

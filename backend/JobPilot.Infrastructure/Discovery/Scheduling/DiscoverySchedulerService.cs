@@ -1,3 +1,5 @@
+using JobPilot.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using JobPilot.Application.Discovery;
 using JobPilot.Application.Discovery.DirectSources;
 using JobPilot.Application.Discovery.Scheduling;
@@ -14,7 +16,7 @@ public sealed class DiscoverySchedulerOptions
 {
     public bool Enabled { get; set; }
     public string TimeZone { get; set; } = "Asia/Kuala_Lumpur";
-    public string[] Times { get; set; } = ["12:00", "18:00"];
+    public string[] Times { get; set; } = [];
     public int MissedRunToleranceMinutes { get; set; } = 10;
     public int StaleRunMinutes { get; set; } = 180;
 
@@ -25,7 +27,7 @@ public sealed class DiscoverySchedulerOptions
     {
         Enabled = Enabled,
         TimeZone = DiscoveryScheduleSettings.ResolveTimeZone(TimeZone),
-        LocalTimes = DiscoveryScheduleSettings.ParseTimes(Times),
+        LocalTimes = DiscoveryScheduleSettings.ParseTimes(Times.Length == 0 ? ["12:00", "18:00"] : Times),
         MissedRunTolerance = TimeSpan.FromMinutes(Math.Max(1, MissedRunToleranceMinutes)),
         StaleRunAfter = TimeSpan.FromMinutes(Math.Max(10, StaleRunMinutes))
     };
@@ -41,6 +43,29 @@ public sealed class ScheduledSourceOptions
 public sealed class DiscoveryRunAllService(IServiceProvider services, IOptions<DiscoverySchedulerOptions> options, ISchedulerClock? clock = null)
 {
     public const string GoogleJobsCode = "google_jobs";
+
+    // Provider and exception messages can contain URLs, credentials or private request data.
+    public static string SafeSummary(ScheduledSourceOutcome outcome)
+    {
+        var code = outcome.Code is "google_jobs" or "hiredly" or "ricebowl" or "maukerja" or "myfuturejobs"
+            ? outcome.Code : "unknown";
+        var status = outcome.Status is "Succeeded" or "PartialFailure" or "Failed" or "Cancelled" or "Skipped"
+            ? outcome.Status : "unknown";
+        var summary = $"{code}: status={status}";
+        if (status != "Skipped") return summary;
+        var reason = outcome.Message switch
+        {
+            "Disabled in Discovery:Scheduler:Sources." => "scheduler entry disabled",
+            "Discovery:GoogleJobs:Enabled is false." => "Google Jobs disabled",
+            "Google Jobs source is disabled or missing." => "channel disabled or missing",
+            "The source is disabled (JobSource.IsEnabled = false)." => "database source disabled",
+            "No direct adapter is registered for this source." => "adapter missing",
+            DiscoveryExecution.Busy => "already running",
+            _ when outcome.Message?.StartsWith("JobSource '", StringComparison.Ordinal) == true => "source missing",
+            _ => "source or provider policy"
+        };
+        return $"{summary} ({reason})";
+    }
 
     /// <summary>Runs all scheduler-enabled sources (or <paramref name="onlyCodes"/>) in order, isolated and guarded.</summary>
     public async Task<IReadOnlyList<ScheduledSourceOutcome>> RunAllAsync(IReadOnlyCollection<string>? onlyCodes, int? maxRequestsOverride, CancellationToken cancellationToken)
@@ -120,60 +145,137 @@ public interface ITemplateBudgetOverride
     IDirectJobSourceAdapter WithMaxRequests(int maxRequests);
 }
 
-/// <summary>
-/// Hosted scheduler. Idle unless <c>Discovery:Scheduler:Enabled</c> is true; then it runs all
-/// scheduled sources at each configured local time (default 12:00 and 18:00 Asia/Kuala_Lumpur),
-/// sequentially, never catching up a missed slot.
-/// </summary>
 public sealed class DiscoverySchedulerService(
     IServiceScopeFactory scopeFactory,
     IOptions<DiscoverySchedulerOptions> options,
     ISchedulerClock clock,
-    ILogger<DiscoverySchedulerService> logger) : BackgroundService
+    ILogger<DiscoverySchedulerService> logger, RuntimeIdentity? identity = null) : BackgroundService
 {
+    private readonly Guid instance = (identity ?? new RuntimeIdentity()).InstanceId;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try { await RunWorker(stoppingToken); }
+        finally { logger.LogInformation(6824, "Scheduler shutdown InstanceId={InstanceId}", instance); }
+    }
+
+    private async Task RunWorker(CancellationToken stoppingToken)
     {
         DiscoveryScheduleSettings settings;
         try
         {
             settings = options.Value.ToSettings();
+            if (settings.LocalTimes.Count == 0) throw new InvalidOperationException();
         }
-        catch (Exception exception)
+        catch (Exception error)
         {
-            logger.LogError("Discovery scheduler configuration is invalid; the scheduler is not started: {Message}", exception.Message);
+            logger.LogError(6820, "Scheduler InstanceId={InstanceId} Decision=InvalidConfiguration Kind={Kind}", instance, error.GetType().Name);
             return;
         }
 
+        logger.LogInformation(6820, "Scheduler InstanceId={InstanceId} Enabled={Enabled} Zone={Zone} Times={Times} Tolerance={Tolerance}",
+            instance, settings.Enabled, settings.TimeZone.Id, string.Join(", ", settings.LocalTimes.Select(t => t.ToString("HH:mm:ss"))),
+            settings.MissedRunTolerance);
         if (!settings.Enabled)
         {
-            logger.LogInformation("Discovery scheduler is disabled (Discovery:Scheduler:Enabled = false).");
+            logger.LogInformation(6821, "Scheduler InstanceId={InstanceId} Eligible=false Decision=Disabled", instance);
             return;
         }
 
-        logger.LogInformation("Discovery scheduler enabled: {Times} {TimeZone}.", string.Join(", ", settings.LocalTimes), settings.TimeZone.Id);
         var loop = new DiscoverySchedulerLoop(settings, clock);
-        loop.SlotSkipped += (slot, reason) => logger.LogWarning("Discovery slot {Slot:o} skipped: {Reason}.", slot, reason);
+        loop.RecoveryEvaluated += (now, previous, eligible) => logger.LogInformation(6821,
+            "Scheduler InstanceId={InstanceId} StartupUtc={StartupUtc:o} PreviousUtc={PreviousUtc:o} Eligible={Eligible} Decision={Decision}",
+            instance, now, previous, eligible, eligible ? "OfferLatest" : previous == null ? "NoPreviousSlot" : "OutsideRecoveryWindow");
+        loop.SlotScheduled += slot => logger.LogInformation(6822, "Next Discovery slot InstanceId={InstanceId} UTC={Utc:o}, MYT={Malaysia:o}",
+            instance, slot, slot.ToOffset(TimeSpan.FromHours(8)));
+        loop.SlotSkipped += (slot, _) => logger.LogWarning("Scheduler InstanceId={InstanceId} Slot={Slot:o} Decision=LateWake", instance, slot);
         try
         {
-            await loop.RunAsync(async (slot, cancellationToken) =>
-            {
-                logger.LogInformation("Discovery slot {Slot:o} started.", slot);
-                try
-                {
-                    await using var scope = scopeFactory.CreateAsyncScope();
-                    var outcomes = await scope.ServiceProvider.GetRequiredService<DiscoveryRunAllService>().RunAllAsync(null, null, cancellationToken);
-                    foreach (var outcome in outcomes)
-                        logger.LogInformation("Discovery {Source}: {Status} {Message}", outcome.Code, outcome.Status, outcome.Message);
-                }
-                catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-                {
-                    // One bad slot must not stop the scheduler; the next slot runs as usual.
-                    logger.LogError("Discovery slot {Slot:o} failed: {Message}", slot, exception.Message);
-                }
-            }, stoppingToken);
+            await loop.RunAsync(RunSlotAsync, stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // The outer finally records termination for both cancellation and failure.
         }
     }
+
+    public async Task RunSlotAsync(DateTimeOffset slot, CancellationToken stop)
+    {
+        var claimed = false;
+        logger.LogInformation(6823, "Scheduler InstanceId={InstanceId} Slot={Slot:o} Claim=Attempt", instance, slot);
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<JobPilotDbContext>();
+            var key = slot.UtcDateTime;
+            // Commit before provider calls. A process crash leaves the claim for operator review.
+            var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "DiscoveryScheduleSlots" ("SlotUtc", "ClaimedUtc", "Status", "Eligible", "Skipped")
+                VALUES ({key}, {clock.UtcNow.UtcDateTime}, 'Claimed', 0, 0)
+                ON CONFLICT ("SlotUtc") DO NOTHING
+                """, stop);
+            if (inserted == 0)
+            {
+                logger.LogInformation(6823, "Scheduler InstanceId={InstanceId} Slot={Slot:o} Claim=AlreadyClaimed", instance, slot);
+                return;
+            }
+
+            claimed = true;
+            logger.LogInformation(6823, "Scheduler InstanceId={InstanceId} Slot={Slot:o} Claim=Acquired", instance, slot);
+            var status = "Failed";
+            int eligible = 0, skipped = 0;
+            try
+            {
+                var runner = scope.ServiceProvider.GetRequiredService<DiscoveryRunAllService>();
+                var outcomes = await runner.RunAllAsync(null, null, stop);
+                foreach (var outcome in outcomes)
+                {
+                    if (outcome.Status == "Skipped")
+                    {
+                        skipped++;
+                        logger.LogInformation("Discovery {Summary}", DiscoveryRunAllService.SafeSummary(outcome));
+                    }
+                    else
+                    {
+                        eligible++;
+                        if (outcome.Status != "Succeeded")
+                            logger.LogWarning("Discovery {Summary}", DiscoveryRunAllService.SafeSummary(outcome));
+                    }
+                }
+                if (eligible == 0)
+                    logger.LogWarning("Discovery slot {Slot:o}: all sources skipped ({Count}).", slot, skipped);
+                status = outcomes.Any(x => x.Status == "Cancelled") ? "Cancelled"
+                    : eligible == 0 ? "Skipped"
+                    : outcomes.All(x => x.Status is "Skipped" or "Succeeded") ? "Succeeded"
+                    : outcomes.Any(x => x.Status is "Succeeded" or "PartialFailure") ? "PartialFailure" : "Failed";
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                status = "Cancelled";
+                throw;
+            }
+            finally
+            {
+                var finished = clock.UtcNow.UtcDateTime;
+                await db.DiscoveryScheduleSlots.Where(x => x.SlotUtc == key)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, status)
+                        .SetProperty(x => x.FinishedUtc, finished)
+                        .SetProperty(x => x.Eligible, eligible)
+                        .SetProperty(x => x.Skipped, skipped), CancellationToken.None);
+                logger.LogInformation("Discovery slot {Slot:o} completed: {Status}, eligible={Eligible}, skipped={Skipped}",
+                    slot, status, eligible, skipped);
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            logger.LogWarning("Discovery slot {Slot:o} cancelled.", slot);
+            throw;
+        }
+        catch (Exception error)
+        {
+            logger.LogError(6823, "Scheduler InstanceId={InstanceId} Slot={Slot:o} Failure={Failure} Kind={Kind}",
+                instance, slot, claimed ? "AfterClaim" : "DatabaseClaimFailure", error.GetType().Name);
+        }
+    }
+
 }

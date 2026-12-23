@@ -40,6 +40,25 @@ afterEach(() => {
 })
 
 describe('Commute settings', () => {
+  it('clears either location type and ignores a late check even after discarding edits', async () => {
+    const { promise, resolve } = deferred()
+    const api = routes({ [C_SETTINGS]: () => json(200, commuteSettings()), [C_VALIDATE]: () => promise })
+    renderAt('/commute-settings')
+    await addressInput()
+    fireEvent.click(screen.getByRole('button', { name: 'Validate location' }))
+    await waitFor(() => expect(api.callsTo('POST', '/api/v1/commute/settings/validate')).toHaveLength(1))
+    fireEvent.click(screen.getByRole('radio', { name: 'Residential address' }))
+    expect((await addressInput() as HTMLInputElement).value).toBe('')
+    fireEvent.change(await addressInput(), { target: { value: '12 Jalan Mock, Mock City' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Nearby public landmark' }))
+    expect((await addressInput() as HTMLInputElement).value).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    resolve(validationDone('Valid')())
+    expect(await screen.findByText(/Saved. The earlier check/)).toBeTruthy()
+    expect(screen.queryByText('Starting location validated.')).toBeNull()
+    expect(api.callsTo('PUT', '/api/v1/commute/settings')).toHaveLength(0)
+  })
+
   it('is reached from the signed-in user area and loads the saved settings', async () => {
     routes({ [C_SETTINGS]: () => json(200, commuteSettings({ departureTime: '07:30' })), 'GET /api/v1/search-profile': never })
     renderAt('/search-profile')
@@ -132,6 +151,26 @@ describe('Commute settings', () => {
     expect(calls).toHaveLength(2)
     expect(calls[0].body).toBeUndefined()
     expect(calls[0].headers['X-XSRF-TOKEN']).toBe('token-1')
+  })
+
+  it.each([
+    ['503', () => problem(503, { title: 'Commute unavailable' }), /currently unavailable/],
+    ['network', () => { throw new TypeError('offline') }, /connection was lost before the validation/],
+    ['busy', () => problem(409, { title: 'Busy or settings changed' }), /commute calculation is running/],
+  ] as const)('replaces the previous rejection after %s', async (_, retry, expected) => {
+    const api = routes({
+      [C_SETTINGS]: () => json(200, commuteSettings()),
+      [C_VALIDATE]: [validationDone('Unconfirmed', ['IdentityMismatch']), retry],
+    })
+    renderAt('/commute-settings')
+    await addressInput()
+    const button = screen.getByRole('button', { name: 'Validate location' })
+    fireEvent.click(button)
+    await screen.findByText('The starting location could not be confirmed.')
+    fireEvent.click(button)
+    expect(await screen.findByText(expected)).toBeTruthy()
+    expect(screen.queryByText('The starting location could not be confirmed.')).toBeNull()
+    expect(api.callsTo('POST', '/api/v1/commute/settings/validate')).toHaveLength(2)
   })
 
   it('invalidates the validation when the location changes and blocks validating unsaved edits', async () => {

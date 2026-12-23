@@ -5,6 +5,7 @@ using JobPilot.Application.Discovery;
 using JobPilot.Domain.Jobs;
 using JobPilot.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace JobPilot.Infrastructure.Discovery;
 
@@ -17,6 +18,50 @@ namespace JobPilot.Infrastructure.Discovery;
 public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryRepository
 {
     private const string DiscoveryChannelName = SerpApiGoogleJobsAdapter.DiscoveryChannelName;
+    private const int ChannelIdLimit = 200;
+    private const string HashPrefix = "sha256:v1:";
+
+    private static string? StoredGoogleId(string? raw)
+    {
+        if (raw is null) return null;
+        // A provider value shaped like a stored digest must never alias that digest.
+        var reserved = raw.Length == HashPrefix.Length + 64 && raw.StartsWith(HashPrefix, StringComparison.Ordinal)
+            && raw.AsSpan(HashPrefix.Length).IndexOfAnyExcept("0123456789abcdef") < 0;
+        if (raw.Length <= ChannelIdLimit && !reserved && !raw.Contains('\0')) return raw;
+        return HashPrefix + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+    }
+
+    private static string GooglePersistenceError(Exception error, Guid runId)
+    {
+        var root = error.GetBaseException();
+        var details = new StringBuilder($"google_jobs run={runId} {error.GetType().Name}");
+        if (root != error) details.Append($" inner={root.GetType().Name}");
+        if (root is PostgresException pg)
+        {
+            details.Append($" SQLSTATE={pg.SqlState}");
+            // Only schema identifiers, never Detail, SQL text, parameter values or exception messages.
+            foreach (var (label, name) in new[] { ("table", pg.TableName), ("column", pg.ColumnName), ("constraint", pg.ConstraintName) })
+                if (name is { Length: > 0 and <= 63 } && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+                    details.Append($" pg.{label}={name}");
+        }
+        if (error is DbUpdateException update)
+        {
+            foreach (var entry in update.Entries)
+            {
+                var entity = entry.Metadata.ClrType.Name;
+                details.Append($" EF entity={entity}");
+                foreach (var property in entry.Properties)
+                {
+                    if (property.Metadata.GetMaxLength() is not int limit || property.CurrentValue is not string value) continue;
+                    var length = value.EnumerateRunes().Count();
+                    if (length > limit)
+                        details.Append($" EF length {entity}.{property.Metadata.Name}={length}/{limit}");
+                }
+                if (details.Length >= 500) break;
+            }
+        }
+        return details.ToString();
+    }
 
     public Task<JobSource?> GetChannelSourceAsync(string channelCode, CancellationToken cancellationToken) =>
         db.JobSources.AsNoTracking().SingleOrDefaultAsync(source => source.Code == channelCode, cancellationToken);
@@ -95,10 +140,11 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
+                    var diagnostic = GooglePersistenceError(exception, run.Id);
                     db.ChangeTracker.Clear();
                     run = await ReloadRunAsync(run.Id, cancellationToken);
                     run.ErrorCount++;
-                    run.ErrorSummary = AppendError(run.ErrorSummary, SecretRedaction.Redact(exception.Message, null) ?? "Unknown error");
+                    run.ErrorSummary = AppendError(run.ErrorSummary, diagnostic);
                 }
 
                 await db.SaveChangesAsync(cancellationToken);
@@ -132,10 +178,11 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
         }
         catch (Exception exception)
         {
+            var diagnostic = GooglePersistenceError(exception, run.Id);
             db.ChangeTracker.Clear();
             run = await ReloadRunAsync(run.Id, CancellationToken.None);
             run.ErrorCount++;
-            run.ErrorSummary = AppendError(run.ErrorSummary, SecretRedaction.Redact(exception.Message, null) ?? "Unknown error");
+            run.ErrorSummary = AppendError(run.ErrorSummary, diagnostic);
             run.Status = run.JobsCreated + run.JobsUpdated > 0 ? DiscoveryRunStatus.PartialFailure : DiscoveryRunStatus.Failed;
         }
 
@@ -209,7 +256,10 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
 
         DetachJobData();
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
-        var job = await FindExistingJobAsync(group.GoogleJobId, links, cancellationToken);
+        var rawId = NullIfWhitespace(group.GoogleJobId);
+        var storedId = StoredGoogleId(rawId);
+        var legacyId = db.Database.IsSqlite() && rawId?.Length > ChannelIdLimit ? rawId : null;
+        var job = await FindExistingJobAsync(storedId, legacyId, links, cancellationToken);
         var created = job is null;
         if (job is null)
         {
@@ -269,7 +319,7 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
 
                     ContentHash = hash,
                     DiscoveryChannel = DiscoveryChannelName,
-                    DiscoveryChannelJobId = NullIfWhitespace(group.GoogleJobId),
+                    DiscoveryChannelJobId = storedId,
                     CreatedAt = now,
                     UpdatedAt = now
                 };
@@ -299,7 +349,10 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
 
                 listing.ContentHash = hash;
                 listing.DiscoveryChannel = DiscoveryChannelName;
-                listing.DiscoveryChannelJobId ??= NullIfWhitespace(group.GoogleJobId);
+                // Preserve the original channel identity even if another result shares this route.
+                if (listing.DiscoveryChannelJobId is { Length: > ChannelIdLimit } previous)
+                    listing.DiscoveryChannelJobId = StoredGoogleId(previous);
+                listing.DiscoveryChannelJobId ??= storedId;
                 listing.UpdatedAt = now;
                 if (changed) listing.LastUpdatedAt = now;
             }
@@ -317,12 +370,15 @@ public sealed partial class JobDiscoveryRepository : IGoogleJobsDiscoveryReposit
         return (created ? ChannelPersistOutcome.Created : ChannelPersistOutcome.Updated, duplicates, excluded);
     }
 
-    private async Task<Job?> FindExistingJobAsync(string? googleJobId, IReadOnlyList<ResolvedApplicationLink> links, CancellationToken cancellationToken)
+    private async Task<Job?> FindExistingJobAsync(string? googleJobId, string? legacyId,
+        IReadOnlyList<ResolvedApplicationLink> links, CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(googleJobId))
         {
             var byChannelId = await db.JobSourceListings.AsNoTracking()
-                .Where(listing => listing.DiscoveryChannel == DiscoveryChannelName && listing.DiscoveryChannelJobId == googleJobId)
+                .Where(listing => listing.DiscoveryChannel == DiscoveryChannelName &&
+                    (listing.DiscoveryChannelJobId == googleJobId ||
+                     (legacyId != null && listing.DiscoveryChannelJobId == legacyId)))
                 .Select(listing => (Guid?)listing.JobId)
                 .FirstOrDefaultAsync(cancellationToken);
             if (byChannelId is not null) return await db.Jobs.SingleAsync(job => job.Id == byChannelId.Value, cancellationToken);

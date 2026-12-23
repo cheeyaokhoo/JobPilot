@@ -30,6 +30,7 @@ public sealed class JobSourceListing
     // original source text is retained for display and for later re-normalization.
     public string? SourcePostedText { get; set; }
     public string? OriginalSalaryText { get; set; }
+    public string? WorkplaceEvidenceJson { get; set; }
     public string? SalaryEvidenceJson { get; set; }
     public string? ApplicationUrlsJson { get; set; }
 
